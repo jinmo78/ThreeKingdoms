@@ -128,32 +128,36 @@ export default function BattlePage() {
       <div className={cn(
         'relative flex min-h-0 flex-1 flex-col',
         showSideLog && 'lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[minmax(0,1fr)]',
-        showSideLog && land && 'land:grid land:grid-cols-[minmax(0,1fr)_12rem] land:flex-none',
+        showSideLog && land && 'land:grid land:grid-cols-[minmax(0,1fr)_12rem] land:grid-rows-[minmax(0,1fr)]',
       )}>
         {/* 전장 — 항상 남은 높이를 채움 */}
         <div className="battle-stage relative min-h-0 flex-1 overflow-hidden bg-[#DCD0B8]">
           <img src={sceneUrl('scene-campaign.webp')} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-75" />
           <div className="pointer-events-none battle-veil absolute inset-0 bg-[#DCD0B8]/45" />
 
-          <div ref={fieldRef} className="relative flex h-full min-h-0 flex-col items-stretch justify-center gap-3 p-3 sm:gap-5 sm:p-4 lg:gap-8 land:gap-2 land:p-2">
+          <div ref={fieldRef} className="relative flex h-full min-h-0 flex-col items-stretch justify-center gap-3 p-3 sm:gap-5 sm:p-4 lg:gap-8 land:justify-evenly land:gap-1 land:p-1">
             {showCutin && (
               <SkillCutin key={ev.id} ev={ev} units={result.units} />
             )}
 
             <SideRow side={1} units={result.units[1]} ev={ev} events={events} idx={idx} cinematic={speed === 1} speed={speed} label="적군" />
 
-            <div className="relative z-[2] flex min-h-6 flex-none items-center justify-center land:min-h-3">
+            <div className="relative z-[2] flex min-h-6 flex-none items-center justify-center land:h-5 land:min-h-0">
+              {/* 가로: 부대 카드를 가리지 않게 최근 기록 한 줄만 빈 자리에 */}
+              {land && !logOpen && !done && !showCutin && ev.kind !== 'start' && ticker[0] && (
+                <div key={`log-${ticker[0].id}`} className="animate-slide-in absolute left-1 max-w-[38%] truncate rounded bg-[#EFE6D5]/90 px-2 text-[11px] leading-5 text-[#2C221E]">{briefLog(ticker[0])}</div>
+              )}
               {!showCutin && (ev.kind === 'start'
-                ? <div key={ev.id} className="animate-banner font-serif text-2xl font-black text-[#2C221E]">전투 개시</div>
-                : <Swords size={26} className="text-[#E2B866]" />)}
+                ? <div key={ev.id} className="animate-banner font-serif text-2xl font-black text-[#2C221E] land:text-lg land:leading-none">전투 개시</div>
+                : <Swords size={26} className="text-[#E2B866] land:h-5 land:w-5" />)}
               {showCutin && <div className="h-px w-2/3 max-w-md bg-gradient-to-r from-transparent via-[#E2B866]/80 to-transparent" />}
             </div>
 
             <SideRow side={0} units={result.units[0]} ev={ev} events={events} idx={idx} cinematic={speed === 1} speed={speed} label="아군" />
 
             {/* 좌하단 미니 로그 티커 */}
-            {!done && (
-              <div className="pointer-events-none absolute bottom-2 left-2 z-20 pc:hidden w-[min(18rem,58%)] space-y-0.5 rounded-lg bg-[#EFE6D5]/90 px-2.5 py-1.5 text-xs leading-snug text-[#2C221E] backdrop-blur-sm land:bottom-1.5 land:left-1.5 land:text-[11px]">
+            {!done && !land && (
+              <div className="pointer-events-none absolute bottom-2 left-2 z-20 pc:hidden w-[min(18rem,58%)] space-y-0.5 rounded-lg bg-[#EFE6D5]/90 px-2.5 py-1.5 text-xs leading-snug text-[#2C221E] backdrop-blur-sm">
                 {ticker.map((e) => (
                   <div key={e.id} className="animate-slide-in truncate opacity-90">{briefLog(e)}</div>
                 ))}
@@ -306,12 +310,13 @@ function SkillCutin({
   );
 }
 
-function TroopBar({ value, max, speed }: { value: number; max: number; speed: number }) {
+function TroopBar({ value, max, speed, label }: { value: number; max: number; speed: number; label?: string }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
   return (
-    <div className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-[#241B15]/55 land:h-2">
+    <div className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-[#241B15]/55 land:mt-1 land:h-4 land:bg-[#241B15]/80">
       <div className="absolute inset-y-0 left-0 bg-white/85" style={{ width: `${pct}%`, transition: `width ${0.28 / speed}s ease ${0.3 / speed}s` }} />
-      <div className="absolute inset-y-0 left-0 bg-[#C45A32]" style={{ width: `${pct}%`, transition: `width ${0.08 / speed}s linear` }} />
+      <div className="absolute inset-y-0 left-0 bg-[#C45A32] land:bg-[#A84522]" style={{ width: `${pct}%`, transition: `width ${0.08 / speed}s linear` }} />
+      {label && <div className="tabular absolute inset-0 text-center text-[11px] font-bold leading-4 text-white [text-shadow:0_0_3px_#000,0_1px_2px_#000]">{label}</div>}
     </div>
   );
 }
@@ -362,7 +367,7 @@ function SideRow({
   }
   return (
     <div className="relative z-[2] shrink-0">
-      <div className={cn('mb-1.5 text-center text-xs font-bold sm:text-sm', side === 0 ? 'text-sky-300' : 'text-red-300')}>{label}</div>
+      <div className={cn('mb-1.5 text-center text-xs font-bold sm:text-sm land:mb-0.5 land:text-[11px] land:leading-[14px]', side === 0 ? 'text-sky-300' : 'text-red-300')}>{label}</div>
       <div className="flex flex-wrap justify-center gap-2.5 sm:gap-3 land:gap-2">
         {units.map((u, i) => {
           const hp = ev.hp[side][i];
@@ -377,7 +382,7 @@ function SideRow({
             <div
               key={i}
               className={cn(
-                'relative w-[31%] min-w-[8.5rem] max-w-[15rem] overflow-visible rounded-2xl border-2 p-2.5 transition-all sm:min-w-[10rem] sm:max-w-[17rem] sm:p-3 pc:max-w-[25rem] land:min-w-[7.25rem] land:max-w-[12rem] land:rounded-xl land:p-2',
+                'relative w-[31%] min-w-[8.5rem] max-w-[15rem] overflow-visible rounded-2xl border-2 p-2.5 transition-all sm:min-w-[10rem] sm:max-w-[17rem] sm:p-3 pc:max-w-[25rem] land:min-w-[7.25rem] land:max-w-[12rem] land:rounded-xl land:px-2 land:py-1',
                 side === 0 ? UNIT_TINT[i]?.card ?? 'border-sky-900/70 bg-sky-950/55' : 'border-red-900/70 bg-red-950/50',
                 acting && 'animate-pulse-ring border-amber-400/80',
                 casting && 'synergy-glow',
@@ -392,13 +397,13 @@ function SideRow({
                   hit?.kind === 'dmg' && 'animate-shake',
                 )}
               >
-                <div className="flex items-center justify-center gap-1.5">
-                  <span className="text-base sm:text-lg">{TROOP[u.troop].emoji}</span>
+                <div className="flex items-center justify-center gap-1.5 land:leading-5">
+                  <span className="text-base sm:text-lg land:text-sm land:leading-5">{TROOP[u.troop].emoji}</span>
                   {side === 0 && <span className={cn('text-xs font-black sm:text-sm', UNIT_TINT[i]?.title)}>{i + 1}</span>}
-                  <span className="truncate text-sm font-bold text-[#2C221E] sm:text-base">{u.name.replace(/ 부대$/, '')}</span>
+                  <span className="truncate text-sm font-bold text-[#2C221E] sm:text-base land:text-sm land:leading-5">{u.name.replace(/ 부대$/, '')}</span>
                 </div>
                 <div className={cn(
-                  'mt-2 grid grid-cols-3 justify-items-center gap-1 sm:grid-cols-6',
+                  'mt-2 grid grid-cols-3 justify-items-center gap-1 sm:grid-cols-6 land:mt-1 land:grid-cols-6',
                   pc && 'pc-battle-slots',
                   justRouted && 'animate-rout-sink',
                   (cinematic ? announced.has(i) : routed) && 'grayscale',
@@ -430,8 +435,9 @@ function SideRow({
                   ))}
                 </div>
               </div>
-              <TroopBar value={hp} max={u.hp} speed={speed} />
-              <div className="tabular mt-1 text-center text-xs font-semibold text-[#3D2E24] sm:text-sm">{hp.toLocaleString()} / {u.hp.toLocaleString()}</div>
+              {/* 가로는 높이가 모자라 숫자를 막대 안에 넣는다 */}
+              <TroopBar value={hp} max={u.hp} speed={speed} label={land ? `${hp.toLocaleString()} / ${u.hp.toLocaleString()}` : undefined} />
+              {!land && <div className="tabular mt-1 text-center text-xs font-semibold text-[#3D2E24] sm:text-sm">{hp.toLocaleString()} / {u.hp.toLocaleString()}</div>}
               {(cinematic ? announced.has(i) || justRouted : routed) && (
                 <div className={cn('absolute inset-0 flex items-center justify-center', justRouted && 'animate-rout-pop')}>
                   <span className="seal px-1.5 py-2 font-serif text-sm tracking-widest">패퇴</span>
