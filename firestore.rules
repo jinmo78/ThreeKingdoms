@@ -1,15 +1,27 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // 본인 계정의 기록 한 문서만 읽고 쓴다. 그 밖의 경로는 규칙이 없으므로 전부 거부된다.
     match /saves/{userId} {
-      allow read: if request.auth != null && request.auth.uid == userId;
-      allow create, update: if request.auth != null
-        && request.auth.uid == userId
-        && request.resource.data.version is int
-        && request.resource.data.updatedAt is number
-        && request.resource.data.save is map
-        && request.resource.size() < 500000;
-      allow delete: if request.auth != null && request.auth.uid == userId;
+      function isOwner() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+      // 겉모양만 본다. 저장 항목은 게임이 바뀔 때마다 늘어나므로 이름을 적어 두지 않는다
+      // (적어 두면 규칙을 먼저 올리지 않은 배포에서 저장이 전부 거부된다).
+      // 항목 안의 값은 읽을 때 sanitizeSave가 걸러 낸다. 문서 크기는 Firestore 한도(1MiB)가 막는다.
+      function validDoc(data) {
+        return data.keys().hasOnly(['version', 'updatedAt', 'save'])
+          && data.version is int && data.version >= 1 && data.version <= 1000
+          && data.updatedAt is int && data.updatedAt > 0
+          && data.save is map && data.save.size() <= 60
+          && data.save.started is bool
+          && data.save.gold is int && data.save.gold >= 0 && data.save.gold <= 1000000000
+          && data.save.roster is map && data.save.roster.size() <= 300
+          && data.save.formation is list && data.save.formation.size() <= 10;
+      }
+
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && validDoc(request.resource.data);
     }
   }
 }

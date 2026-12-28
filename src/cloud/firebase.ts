@@ -1,6 +1,7 @@
+// 문서 하나를 읽고 쓰기만 하므로 실시간 기능이 빠진 가벼운 lite 판을 쓴다
 import { type FirebaseApp, initializeApp } from 'firebase/app';
 import { type Auth, getAuth } from 'firebase/auth';
-import { type Firestore, getFirestore } from 'firebase/firestore';
+import { type Firestore, getFirestore } from 'firebase/firestore/lite';
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,

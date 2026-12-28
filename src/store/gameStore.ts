@@ -38,9 +38,16 @@ import type { EnemyUnit, GeneralDef, OwnedGeneral, Slot, Unit } from '../types';
 import { GENERAL_MAP } from '../data/generals';
 import { SLOTS } from '../types';
 import { freshSave, migrateSave, pickSave, sanitizeFormation, sanitizeSave, SAVE_VERSION, type SaveData } from './saveData';
+import { saveStorage } from './storage';
 
 export type { SaveData } from './saveData';
 export { SAVE_VERSION } from './saveData';
+
+const SAVE_KEY = 'oath-banner-save';
+
+/** 다른 탭이 저장한 기록을 받아 적는 중 */
+let fromOtherTab = false;
+export const isFromOtherTab = () => fromOtherTab;
 
 export type View = 'campaign' | 'formation' | 'recruit' | 'roster' | 'challenge' | 'battle';
 
@@ -779,7 +786,7 @@ export const useGame = create<GameState>()(
       addPracticeRecord: (r) => set({ practiceLog: [{ ...r, id: Date.now() }, ...get().practiceLog].slice(0, 8) }),
     }),
     {
-      name: 'oath-banner-save',
+      name: SAVE_KEY,
       version: SAVE_VERSION,
       // v1(주장·부장·참모 3칸) → … → v8(전투 횟수) → v9(무료 등용·출석)
       migrate: (persisted, version) => {
@@ -790,11 +797,13 @@ export const useGame = create<GameState>()(
         const entered = src.entered === true || (src.entered == null && save.started);
         return { ...save, entered, view };
       },
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => saveStorage),
       merge: (persisted, current) => {
         // 버전 안 올린 핫픽스·구 클라우드 조각에도 새 필드가 빠지지 않게 항상 소독
         const raw = (persisted && typeof persisted === 'object' ? persisted : {}) as Record<string, unknown>;
         const save = sanitizeSave(raw);
+        // 보고 있던 화면과 전투는 이 탭의 것을 유지한다
+        if (fromOtherTab) return { ...current, ...save };
         const view = isPlayView(raw.view) ? raw.view : current.view;
         const entered = raw.entered === true || (raw.entered == null && save.started);
         return { ...current, ...save, entered, view, battle: null };
@@ -815,5 +824,19 @@ export function applySaveState(save: SaveData) {
     ...pickSave(save),
     battle: null,
     view: view === 'battle' ? 'campaign' : view,
+  });
+}
+
+// 두 탭을 열어 두면 나중에 저장한 탭이 다른 탭의 진행을 옛 기록으로 덮는다. 바뀐 기록을 바로 받아 온다.
+// setState가 아니라 rehydrate를 쓴다. 다시 저장하지 않으므로 두 탭이 서로 되쓰는 일이 없다.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== SAVE_KEY || !e.newValue) return;
+    fromOtherTab = true;
+    try {
+      void useGame.persist.rehydrate();
+    } finally {
+      fromOtherTab = false;
+    }
   });
 }

@@ -1,3 +1,4 @@
+import { safeStorage } from '../store/storage';
 import { Download, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { TitleIcon } from './CloudAccount';
@@ -25,7 +26,7 @@ export function InstallPrompt() {
   const [showIos, setShowIos] = useState(false);
 
   useEffect(() => {
-    if (isStandalone() || localStorage.getItem(DISMISS_KEY) === '1') return;
+    if (isStandalone() || safeStorage.getItem(DISMISS_KEY) === '1') return;
 
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
@@ -39,7 +40,7 @@ export function InstallPrompt() {
   }, []);
 
   const dismiss = () => {
-    localStorage.setItem(DISMISS_KEY, '1');
+    safeStorage.setItem(DISMISS_KEY, '1');
     setDeferred(null);
     setShowIos(false);
   };

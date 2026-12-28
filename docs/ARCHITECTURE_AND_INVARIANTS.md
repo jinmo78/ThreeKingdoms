@@ -38,6 +38,7 @@ pages, components   화면과 입력만
 3. `sanitizeSave` / 해당 `sanitize*`에서 범위 밖 값을 자른다. 알 수 없는 장수·장비·스테이지 id는 버린다.
 4. `pickSave`와 `saveSignature`에 필드를 넣는다. 빠지면 클라우드 동기화가 그 변경을 못 보거나, 반대로 항상 충돌한다.
 5. `freshSave` 기본값을 준다.
+   (`firestore.rules`는 `save` 항목 수 60개까지만 받는다.)
 6. 예전 저장을 한 번 로드해 금화·편성·클리어가 유지되는지 본다.
 
 이미 있는 마이그레이션 (지우거나 순서를 바꾸지 않는다):
@@ -62,7 +63,12 @@ pages, components   화면과 입력만
 
 `sanitize`가 지키는 범위: 레벨은 표시 등급 상한(R50·SR100·SSR150), 돌파 0~5, 품계 0~`maxPromote`(R는 2), 금화 0~10억, 성 레벨 1~5, 장비 레벨 1~10 · 강화 0~5 · 복제 1~18, 행군 최대 3, 위협 최대 3, 프리셋 최대 6. 편성은 보유 장수만, 전체에서 id 중복 제거. 옛 `vice` 칸은 `vice1`로 읽는다.
 
-클라우드 (`src/cloud/reconcile.ts`): 원격 없음 → 업로드, 시그니처 동일 → 유지, 로컬이 새 게임 그대로 → 다운로드, 아니면 충돌. `applySaveState`는 저장 본문만 바꾸고 전투 화면은 닫는다.
+클라우드 (`src/cloud/reconcile.ts`): 원격 없음 → 업로드, 시그니처 동일 → 유지, 로컬이 새 게임 그대로 → 다운로드. 그다음 마지막으로 맞춘 기준(`oath-banner-sync-base`)과 비교해 한쪽만 바뀌었으면 묻지 않고 그쪽을 따르고, 양쪽 다 바뀌었을 때만 충돌로 묻는다. `applySaveState`는 저장 본문만 바꾸고 전투 화면은 닫는다.
+
+- 기준 비교는 `progressSignature`를 쓴다. 접속만 해도 바뀌는 `wounds` · `freePulls` · `freeGrantDay` · `threats` · `lastThreatAt`을 뺀다. 시간으로 저절로 바뀌는 필드를 추가하면 여기에도 넣는다. 빠뜨리면 기기를 오갈 때마다 충돌로 묻는다.
+- 업로드는 겹치지 않게 하나씩 한다. 원격의 `updatedAt`은 크기가 아니라 기준과 **같은지**로 본다 (기기 시계가 다를 수 있다).
+- 다른 탭이 저장하면 `storage` 이벤트로 `rehydrate`한다. 이때는 `view` · `battle` · `entered`를 바꾸지 않고, 클라우드에도 올리지 않는다.
+- `firestore.rules`는 GitHub Actions로 배포되지 않는다. 고치면 `npx firebase-tools deploy --only firestore:rules`로 따로 올린다. 저장 필드 이름은 규칙에 적지 않는다.
 
 `partialize`: 전투 화면에서 새로고침하면 view를 원정(원정 전투) 또는 도전(모의전·토벌)으로 저장한다. 전투 로그는 없다. 보상을 전투 종료 버튼으로 옮기면 새로고침에 보상이 사라지거나 두 번 나간다.
 

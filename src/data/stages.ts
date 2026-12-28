@@ -107,7 +107,8 @@ export const STAGES: Stage[] = [
     reward: { gold: 220, exp: 1200 }, firstClearGold: 400 },
 ];
 
-export const STAGE_MAP: Record<string, Stage> = Object.fromEntries(STAGES.map((s) => [s.id, s]));
+// 원형 없는 객체: 저장본에 섞인 'constructor' 같은 id가 있는 것으로 통과하지 않게 한다
+export const STAGE_MAP: Record<string, Stage> = Object.assign(Object.create(null), Object.fromEntries(STAGES.map((s) => [s.id, s])));
 
 export function stageIndex(id: string) {
   return STAGES.findIndex((s) => s.id === id);

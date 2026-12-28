@@ -21,6 +21,8 @@ interface CloudAccount {
   phase: CloudPhase;
   user: CloudUser | null;
   notice: string;
+  /** notice가 실패 알림인지 (첫 화면에는 실패만 보여 준다) */
+  failed: boolean;
   conflict: SaveConflict | null;
   busy: boolean;
 }
@@ -30,6 +32,7 @@ export const useCloud = create<CloudAccount>(() => ({
   phase: 'off',
   user: null,
   notice: '',
+  failed: false,
   conflict: null,
   busy: false,
 }));

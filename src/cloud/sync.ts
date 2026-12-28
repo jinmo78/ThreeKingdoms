@@ -17,14 +17,15 @@ import {
   type Auth,
   type User,
 } from 'firebase/auth';
-import { doc, getDoc, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, runTransaction } from 'firebase/firestore/lite';
 import { cloudConfigured, firebaseAuth, firebaseDb } from './firebase';
-import { decideSync } from './reconcile';
+import { decideSync, progressSignature, type RemoteSave, type SyncBase } from './reconcile';
 import { useCloud, type CloudUser } from './account';
-import { applySaveState, useGame } from '../store/gameStore';
+import { applySaveState, isFromOtherTab, useGame } from '../store/gameStore';
 import { SAVE_VERSION, migrateSave, pickSave, sanitizeSave, saveSignature, type SaveData } from '../store/saveData';
+import { safeStorage } from '../store/storage';
 
-const STAMP_KEY = 'oath-banner-saved-at';
+const BASE_KEY = 'oath-banner-sync-base';
 const ENTER_KEY = 'oath-banner-enter-after-auth';
 /** 구글 리다이렉트가 끝난 직후. 삼성 브라우저는 sessionStorage를 비우는 경우가 있다. */
 let redirectEnter = false;
@@ -33,18 +34,32 @@ let booted = false;
 let hydrated = false;
 let applying = false;
 let canUpload = false;
-let baseUpdatedAt = 0;
 let pending = false;
 let timer = 0;
 let authGen = 0;
+/** 진행 중인 업로드. 겹쳐 올리면 내가 방금 올린 기록을 다른 기기의 기록으로 오해한다. */
+let uploading: Promise<void> | null = null;
+let checking = false;
+let checkedAt = 0;
+const RECHECK_MS = 60_000;
 
-function stampOf(): number {
-  const n = Number(localStorage.getItem(STAMP_KEY) || 0);
-  return Number.isFinite(n) ? n : 0;
+// 탭끼리 같은 기준을 보도록 메모리가 아니라 저장소에서 매번 읽는다
+function readBase(uid: string): SyncBase | null {
+  try {
+    const base = JSON.parse(safeStorage.getItem(BASE_KEY) ?? 'null') as Partial<SyncBase> | null;
+    if (!base || base.uid !== uid || typeof base.updatedAt !== 'number' || typeof base.signature !== 'string') return null;
+    return { uid, updatedAt: base.updatedAt, signature: base.signature };
+  } catch {
+    return null;
+  }
 }
 
-function setStamp(n: number) {
-  localStorage.setItem(STAMP_KEY, String(n));
+function writeBase(uid: string, updatedAt: number, save: SaveData) {
+  safeStorage.setItem(BASE_KEY, JSON.stringify({ uid, updatedAt, signature: progressSignature(save) } satisfies SyncBase));
+}
+
+function currentSave(): SaveData {
+  return sanitizeSave(pickSave(useGame.getState()));
 }
 
 function cloudUser(user: User): CloudUser {
@@ -65,78 +80,92 @@ function noticeFor(code: string): string {
 }
 
 function fail(error: unknown) {
-  const code = error instanceof FirebaseError ? error.code : '';
-  const notice = code ? noticeFor(code) : '클라우드 저장에 실패했습니다. 이 브라우저의 기록은 남아 있습니다.';
+  const notice = noticeFor(error instanceof FirebaseError ? error.code : '');
   if (!notice) {
     useCloud.setState({ busy: false });
     return;
   }
   const signedIn = useCloud.getState().user != null;
-  useCloud.setState({ phase: signedIn ? 'error' : 'signed-out', notice, busy: false });
+  useCloud.setState({ phase: signedIn ? 'error' : 'signed-out', notice, failed: true, busy: false });
 }
 
-async function readRemote(uid: string): Promise<{ save: SaveData; updatedAt: number } | null> {
-  const snap = await getDoc(doc(firebaseDb(), 'saves', uid));
-  if (!snap.exists()) return null;
-  const data = snap.data();
+function settled() {
+  useCloud.setState({ phase: 'ready', notice: '', failed: false, conflict: null });
+}
+
+class StaleError extends Error {
+  constructor(readonly remote: RemoteSave) {
+    super('stale');
+  }
+}
+
+function parseRemote(data: Record<string, unknown>): RemoteSave {
   const version = typeof data.version === 'number' ? data.version : 0;
   return { save: migrateSave(data.save, version), updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : 0 };
+}
+
+async function readRemote(uid: string): Promise<RemoteSave | null> {
+  const snap = await getDoc(doc(firebaseDb(), 'saves', uid));
+  return snap.exists() ? parseRemote(snap.data()) : null;
 }
 
 async function writeRemote(uid: string, save: SaveData, updatedAt: number, force: boolean) {
   const ref = doc(firebaseDb(), 'saves', uid);
   await runTransaction(firebaseDb(), async (tx) => {
     const snap = await tx.get(ref);
-    const data = snap.data();
-    const remoteAt = data && typeof data.updatedAt === 'number' ? data.updatedAt : 0;
-    if (!force && remoteAt > baseUpdatedAt && data) {
-      const version = typeof data.version === 'number' ? data.version : 0;
-      throw Object.assign(new Error('stale'), {
-        code: 'stale',
-        remote: migrateSave(data.save, version),
-        remoteAt,
-      });
+    if (!force && snap.exists()) {
+      const remote = parseRemote(snap.data());
+      // 기기마다 시계가 다르므로 크기가 아니라 '내가 마지막으로 본 그 기록인지'만 본다
+      if (remote.updatedAt !== readBase(uid)?.updatedAt) throw new StaleError(remote);
     }
     tx.set(ref, { version: SAVE_VERSION, updatedAt, save });
   });
 }
 
-function rememberRemote(save: SaveData, updatedAt: number) {
+function applyRemote(uid: string, remote: RemoteSave) {
   applying = true;
   try {
-    applySaveState(save);
+    applySaveState(remote.save);
   } finally {
     applying = false;
   }
-  baseUpdatedAt = updatedAt;
-  setStamp(updatedAt);
+  writeBase(uid, remote.updatedAt, remote.save);
 }
 
-async function uploadNow(force: boolean) {
+async function upload(force: boolean) {
   const user = useCloud.getState().user;
   if (!user || !canUpload) return;
-  const save = sanitizeSave(pickSave(useGame.getState()));
-  const updatedAt = Date.now();
+  const gen = authGen;
+  const save = currentSave();
+  const updatedAt = Math.max(Date.now(), (readBase(user.uid)?.updatedAt ?? 0) + 1);
   useCloud.setState({ phase: 'syncing' });
   try {
     await writeRemote(user.uid, save, updatedAt, force);
-    baseUpdatedAt = updatedAt;
-    setStamp(updatedAt);
-    useCloud.setState({ phase: 'ready', notice: '', conflict: null });
-    if (saveSignature(useGame.getState()) !== saveSignature(save)) scheduleUpload();
+    if (gen !== authGen) return;
+    writeBase(user.uid, updatedAt, save);
+    settled();
+    if (saveSignature(currentSave()) !== saveSignature(save)) scheduleUpload();
   } catch (error) {
-    const stale = error as { code?: string; remote?: SaveData; remoteAt?: number };
-    if (stale.code === 'stale' && stale.remote) {
+    if (gen !== authGen) return;
+    if (error instanceof StaleError) {
       canUpload = false;
       useCloud.setState({
         phase: 'ready',
         notice: '',
-        conflict: { local: sanitizeSave(pickSave(useGame.getState())), remote: stale.remote, remoteAt: stale.remoteAt ?? 0 },
+        failed: false,
+        conflict: { local: currentSave(), remote: error.remote.save, remoteAt: error.remote.updatedAt },
       });
       return;
     }
-    useCloud.setState({ phase: 'error', notice: noticeFor(error instanceof FirebaseError ? error.code : 'unavailable') });
+    fail(error);
   }
+}
+
+async function uploadNow(force: boolean) {
+  while (uploading) await uploading;
+  const run = upload(force).finally(() => { uploading = null; });
+  uploading = run;
+  await run;
 }
 
 function wantEnterAfterAuth() {
@@ -188,40 +217,60 @@ async function reconcile(user: User, gen: number): Promise<boolean> {
   canUpload = false;
   if (gen !== authGen) return false;
   useCloud.setState({ phase: 'syncing', user: cloudUser(user), conflict: null });
-  let remote: { save: SaveData; updatedAt: number } | null = null;
+  let remote: RemoteSave | null = null;
   try {
     remote = await readRemote(user.uid);
   } catch (error) {
-    if (gen !== authGen) return false;
-    fail(error);
+    if (gen === authGen) fail(error);
     return false;
   }
   if (gen !== authGen) return false;
-  const local = sanitizeSave(pickSave(useGame.getState()));
-  const decision = decideSync(local, remote?.save ?? null);
-  if (decision === 'download' && remote) {
-    rememberRemote(remote.save, remote.updatedAt);
-    useCloud.setState({ phase: 'ready', notice: '' });
-  } else if (decision === 'conflict' && remote) {
+  checkedAt = Date.now();
+  const local = currentSave();
+  const decision = decideSync(local, remote, readBase(user.uid));
+  if (decision === 'conflict' && remote) {
     useCloud.setState({
       phase: 'ready',
       notice: '',
+      failed: false,
       conflict: { local, remote: remote.save, remoteAt: remote.updatedAt },
     });
     return true;
-  } else if (decision === 'upload') {
-    canUpload = true;
-    await uploadNow(true);
-    if (gen !== authGen) return false;
-    useCloud.setState({ notice: '' });
-    return true;
-  } else if (remote) {
-    baseUpdatedAt = remote.updatedAt;
-    setStamp(remote.updatedAt);
-    useCloud.setState({ phase: 'ready', notice: '' });
   }
   canUpload = true;
+  if (decision === 'upload') {
+    // 방금 읽은 기록 위에 올린다. 그사이 다른 기기가 바꿨으면 writeRemote가 막는다.
+    if (remote) writeBase(user.uid, remote.updatedAt, remote.save);
+    await uploadNow(false);
+    return gen === authGen;
+  }
+  if (remote) {
+    if (decision === 'download') applyRemote(user.uid, remote);
+    else writeBase(user.uid, remote.updatedAt, remote.save);
+  }
+  settled();
   return true;
+}
+
+/** 처음 맞추기에 실패했거나 다른 기기에서 하다 돌아온 경우, 클라우드를 다시 확인한다. */
+export async function recheckCloud() {
+  const { user: shown, conflict } = useCloud.getState();
+  if (!cloudConfigured || !shown || conflict || checking || uploading) return;
+  const user = firebaseAuth().currentUser;
+  if (!user || user.uid !== shown.uid) return;
+  checking = true;
+  try {
+    await reconcile(user, authGen);
+  } finally {
+    checking = false;
+  }
+}
+
+function onVisible() {
+  // 전투를 보는 중에 기록을 바꾸면 화면이 끊긴다. 바꿀 것이 남아 있으면 업로드가 먼저다.
+  if (useGame.getState().view === 'battle' || pending || Date.now() - checkedAt < RECHECK_MS) return;
+  checkedAt = Date.now();
+  void recheckCloud();
 }
 
 async function adoptExistingGoogle(error: unknown) {
@@ -262,10 +311,10 @@ export function startCloudSync() {
   if (!cloudConfigured) return;
 
   useGame.subscribe((state, prev) => {
-    if (!hydrated || applying) return;
+    if (!hydrated || applying || isFromOtherTab()) return;
     if (saveSignature(state) === saveSignature(prev)) return;
-    setStamp(Date.now());
-    scheduleUpload();
+    if (!canUpload && useCloud.getState().phase === 'error') onVisible();
+    else scheduleUpload();
   });
 
   const boot = () => {
@@ -291,7 +340,9 @@ export function startCloudSync() {
           authGen += 1;
           activeUid = null;
           canUpload = false;
-          baseUpdatedAt = 0;
+          pending = false;
+          // 로그아웃한 동안의 진행은 어느 쪽이 맞는지 알 수 없으므로, 다음 로그인 때 다시 묻는다
+          safeStorage.removeItem(BASE_KEY);
           if (!redirectEnter) clearEnterIntent();
           useCloud.setState({ phase: 'signed-out', user: null, conflict: null, busy: false });
           return;
@@ -302,8 +353,8 @@ export function startCloudSync() {
         activeUid = user.uid;
         void reconcile(user, gen).then((ok) => {
           if (gen !== authGen) return;
-          if (!ok) activeUid = null;
-          else enterGameAfterAuth();
+          if (ok) enterGameAfterAuth();
+          else clearEnterIntent();
           useCloud.setState({ busy: false });
         });
       });
@@ -314,18 +365,26 @@ export function startCloudSync() {
   if (useGame.persist.hasHydrated()) boot();
 
   window.addEventListener('pagehide', () => { void flush(); });
-  window.addEventListener('online', () => { if (canUpload) scheduleUpload(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void flush();
+    else onVisible();
+  });
+  window.addEventListener('online', () => { void recheckCloud(); });
 }
 
 export async function signInGoogle() {
   if (!cloudConfigured) return;
   wantEnterAfterAuth();
-  useCloud.setState({ busy: true, notice: '' });
+  useCloud.setState({ busy: true, notice: '', failed: false });
   const before = firebaseAuth().currentUser?.uid ?? null;
   try {
     await google(firebaseAuth());
     // 익명 계정에 구글을 연결하면 uid가 그대로라 인증 리스너가 다시 돌지 않는다.
-    if (firebaseAuth().currentUser?.uid && firebaseAuth().currentUser?.uid === before) enterGameAfterAuth();
+    const linked = firebaseAuth().currentUser;
+    if (linked && linked.uid === before) {
+      useCloud.setState({ user: cloudUser(linked), busy: false });
+      enterGameAfterAuth();
+    }
   } catch (error) {
     clearEnterIntent();
     fail(error);
@@ -335,7 +394,7 @@ export async function signInGoogle() {
 export async function signInGuest() {
   if (!cloudConfigured || useCloud.getState().user) return;
   wantEnterAfterAuth();
-  useCloud.setState({ busy: true, notice: '' });
+  useCloud.setState({ busy: true, notice: '', failed: false });
   try {
     await signInAnonymously(firebaseAuth());
   } catch (error) {
@@ -345,14 +404,28 @@ export async function signInGuest() {
 }
 
 export async function signOutCloud() {
+  useCloud.setState({ busy: true });
+  // 방금 한 진행이 아직 안 올라갔으면 올리고 나간다. 연결이 없으면 오래 붙잡지 않는다.
+  if (pending || uploading) {
+    pending = false;
+    window.clearTimeout(timer);
+    await Promise.race([uploadNow(false), new Promise((done) => { window.setTimeout(done, 3000); })]);
+  }
   canUpload = false;
-  pending = false;
   clearEnterIntent();
-  await signOut(firebaseAuth());
+  try {
+    await signOut(firebaseAuth());
+  } catch (error) {
+    canUpload = true;
+    fail(error);
+    return;
+  }
   useCloud.setState({
     phase: 'signed-out',
     user: null,
     conflict: null,
+    busy: false,
+    failed: false,
     notice: '이 브라우저의 진행은 남아 있습니다. 다른 기기에서는 로그인해야 이어집니다.',
   });
 }
@@ -363,17 +436,14 @@ export async function keepLocalSave() {
   useCloud.setState({ busy: true });
   await uploadNow(true);
   useCloud.setState({ busy: false });
-  if (!useCloud.getState().conflict) {
-    useCloud.setState({ notice: '' });
-    enterGameAfterAuth();
-  }
+  enterGameAfterAuth();
 }
 
-export async function keepCloudSave() {
-  const conflict = useCloud.getState().conflict;
-  if (!conflict) return;
-  rememberRemote(conflict.remote, conflict.remoteAt);
+export function keepCloudSave() {
+  const { conflict, user } = useCloud.getState();
+  if (!conflict || !user) return;
+  applyRemote(user.uid, { save: conflict.remote, updatedAt: conflict.remoteAt });
   canUpload = true;
-  useCloud.setState({ conflict: null, phase: 'ready', notice: '' });
+  settled();
   enterGameAfterAuth();
 }

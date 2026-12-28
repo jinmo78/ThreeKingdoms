@@ -61,11 +61,11 @@ export default function App() {
       {!inBattle && (
         <header className="sticky top-0 z-30 border-b border-[#8C6D46]/50 bg-[#241B15]/95 text-[#E2B866] backdrop-blur">
           <div className="flex items-center gap-3 px-4 py-2.5">
-            <button type="button" onClick={goTitle} title="첫 화면" aria-label="첫 화면으로" className="flex min-h-11 items-center gap-2">
+            <button type="button" onClick={goTitle} title="첫 화면" aria-label="첫 화면으로" className="flex min-h-11 min-w-11 shrink-0 items-center gap-2">
               <BannerEmblem className="h-8 w-8" />
-              <div className="text-left leading-tight">
-                <div className="max-w-[11rem] truncate font-serif text-sm font-bold tracking-wide text-[#E2B866] sm:max-w-none sm:text-base">{GAME_TITLE}</div>
-                <div className="hidden text-[10px] tracking-[0.2em] text-[#E8D4A8] sm:block">{GAME_SUBTITLE}</div>
+              <div className="hidden text-left leading-tight sm:block">
+                <div className="font-serif text-base font-bold tracking-wide whitespace-nowrap text-[#E2B866]">{GAME_TITLE}</div>
+                <div className="text-[10px] tracking-[0.2em] text-[#E8D4A8]">{GAME_SUBTITLE}</div>
               </div>
             </button>
             <nav className="ml-6 hidden gap-1 lg:flex">

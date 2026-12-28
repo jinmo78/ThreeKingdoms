@@ -5,10 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# 빌드는 npm 패키지 코드를 실행하므로 읽기 권한만 주고, 배포 권한은 deploy 작업에만 준다
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -36,6 +35,9 @@ jobs:
 
   deploy:
     needs: build
+    permissions:
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages

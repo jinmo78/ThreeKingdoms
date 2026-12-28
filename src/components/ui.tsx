@@ -155,17 +155,57 @@ export function Hint({ text }: { text: ReactNode }) {
   );
 }
 
+/** 열린 순서. 겹쳐 열렸을 때 Esc는 맨 위 창만 닫는다. */
+const openModals: HTMLElement[] = [];
+const FOCUSABLE = 'button:not([disabled]), a[href], input, select, textarea';
+
 export function Modal({ children, onClose, wide, ink }: { children: ReactNode; onClose: () => void; wide?: boolean; ink?: boolean }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; });
+
   useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const opener = document.activeElement;
+    openModals.push(box);
     lockPageScroll();
-    return unlockPageScroll;
+    if (!box.contains(opener)) box.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (openModals[openModals.length - 1] !== box) return;
+      if (e.key === 'Escape') {
+        closeRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      // 창 뒤의 버튼으로 초점이 빠져나가지 않게 끝에서 되돌린다
+      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement;
+      if (!first) e.preventDefault();
+      else if (e.shiftKey && (at === first || at === box)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      openModals.splice(openModals.indexOf(box), 1);
+      unlockPageScroll();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
   }, []);
+
   // sticky·overflow 조상 안에서는 fixed가 뷰포트에 안 붙고 레이아웃이 깨지므로 body로 포털한다
   return createPortal(
     <div className={cn('fixed inset-0 z-50 flex items-end justify-center overscroll-none p-0 sm:items-center sm:p-4 land:p-1.5!', ink ? 'bg-[#241B15]/55' : 'bg-[#241B15]/45')} onClick={onClose}>
       <div
+        ref={boxRef}
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
         className={cn(
-          'animate-slide-in flex max-h-[92dvh] w-full flex-col overscroll-contain rounded-t-2xl border border-[#8C6D46] bg-[#EFE6D5] p-5 text-[#2C221E] shadow-sm land:max-h-[calc(100dvh-0.75rem)]! land:p-3 sm:rounded-2xl',
+          'outline-none animate-slide-in flex max-h-[92dvh] w-full flex-col overscroll-contain rounded-t-2xl border border-[#8C6D46] bg-[#EFE6D5] p-5 text-[#2C221E] shadow-sm land:max-h-[calc(100dvh-0.75rem)]! land:p-3 sm:rounded-2xl',
           ink && 'border-2 border-[#8C6D46] bg-[#EFE6D5] text-[#2C221E]',
           wide ? 'h-[92dvh] max-w-4xl overflow-hidden land:h-[calc(100dvh-0.75rem)]! land:max-w-none!' : 'max-w-lg overflow-y-auto',
         )}

@@ -1,6 +1,6 @@
-import { LogIn, LogOut, UserRound, type LucideIcon } from 'lucide-react';
+import { LogIn, LogOut, RefreshCw, UserRound, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { keepCloudSave, keepLocalSave, signInGoogle, signInGuest, signOutCloud } from '../cloud/sync';
+import { keepCloudSave, keepLocalSave, recheckCloud, signInGoogle, signInGuest, signOutCloud } from '../cloud/sync';
 import { useCloud } from '../cloud/account';
 import { saveSummary } from '../store/saveData';
 import { Btn, cn, Hint, Modal } from './ui';
@@ -67,6 +67,12 @@ function when(ts: number) {
   return new Date(ts).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
+/** 실패했을 때만 보이는 알림 */
+function FailNotice({ className }: { className?: string }) {
+  const text = useCloud((s) => (s.failed ? s.notice : ''));
+  return text ? <p role="alert" className={cn('text-xs leading-snug text-[#F5E6C8]', className)}>{text}</p> : null;
+}
+
 export function ConflictBody() {
   const conflict = useCloud((s) => s.conflict);
   const busy = useCloud((s) => s.busy);
@@ -81,12 +87,13 @@ export function ConflictBody() {
           <div className="text-xs font-bold text-[#E2B866]">로컬 저장</div>
           <div className="mt-1 text-sm text-[#F5E6C8]">{saveSummary(conflict.local)}</div>
         </button>
-        <button type="button" disabled={busy} onClick={() => { void keepCloudSave(); }}
+        <button type="button" disabled={busy} onClick={keepCloudSave}
           className="rounded-xl border border-[#C89D54]/50 bg-[#1C1613]/80 px-3 py-3 text-left shadow-sm backdrop-blur-sm hover:border-[#E2B866] disabled:opacity-40">
           <div className="text-xs font-bold text-[#E2B866]">클라우드 저장{remoteWhen ? ` · ${remoteWhen}` : ''}</div>
           <div className="mt-1 text-sm text-[#F5E6C8]">{saveSummary(conflict.remote)}</div>
         </button>
       </div>
+      <FailNotice className="mt-2" />
     </div>
   );
 }
@@ -115,6 +122,7 @@ export function CloudPanel() {
       {user && (
         <TitleIcon label="로그아웃" disabled={busy} onClick={() => { void signOutCloud(); }}><LogOut size={16} /></TitleIcon>
       )}
+      <FailNotice className="order-last mx-auto max-w-xs basis-full rounded-lg bg-[#181310]/80 px-3 py-1.5" />
     </>
   );
 }
@@ -124,14 +132,16 @@ export function AccountButton() {
   const user = useCloud((s) => s.user);
   const notice = useCloud((s) => s.notice);
   const busy = useCloud((s) => s.busy);
+  const failed = useCloud((s) => s.phase === 'error');
   const [open, setOpen] = useState(false);
   if (!configured) return null;
-  const label = user ? (user.anonymous ? '클라우드 계정' : (user.email ?? '구글 계정')) : '로그인';
+  const label = failed ? '클라우드 저장 실패' : user ? (user.anonymous ? '클라우드 계정' : (user.email ?? '구글 계정')) : '로그인';
   return (
     <>
       <button type="button" aria-label={label} title={label} onClick={() => setOpen(true)}
-        className="min-h-11 min-w-11 rounded-full p-2 text-[#E2B866] hover:bg-[#E2B866]/20">
+        className="relative min-h-11 min-w-11 rounded-full p-2 text-[#E2B866] hover:bg-[#E2B866]/20">
         <UserRound size={16} />
+        {failed && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#B8332A] ring-1 ring-[#F5E6C8]" />}
       </button>
       {open && (
         <Modal onClose={() => setOpen(false)}>
@@ -155,6 +165,7 @@ export function AccountButton() {
                 익명
               </button>
             )}
+            {failed && <Btn variant="outline" disabled={busy} onClick={() => { void recheckCloud(); }}><RefreshCw size={15} /> 다시 시도</Btn>}
             {user?.anonymous && <Btn disabled={busy} onClick={() => { void signInGoogle(); }}>구글 계정에 연결</Btn>}
             {user && (
               <Btn variant="ghost" disabled={busy} onClick={() => { void signOutCloud(); }}>

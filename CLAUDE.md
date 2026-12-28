@@ -63,6 +63,12 @@
 - 가로에서 편성·도전·등용·장수록은 모달이 아니라 출진처럼 전체 화면 페이지(LandShell의 scroll-sheet main, 오른쪽 메뉴 열 유지 + 출진 버튼으로 지도 복귀). 4개 화면 가로화 (2026-11-19): 각 페이지가 `useLandscape()`로 가로 전용 배치를 따로 그림(세로 UI는 그대로). 편성 = 3부대 가로 한 줄 + 장수 선택은 모달 목록(`picker`, 2열), 저장·불러오기는 버튼→모달, 스탯·시너지·장비는 숨김. 도전 = 왼쪽 17rem 요약·출진 / 오른쪽 편성(각각 자체 스크롤). 등용 = 왼쪽 출석·뽑기 / 오른쪽 장면. 장수록 = 탭·필터 한 줄 + 2행 가로 스크롤 타일. `.hslide` 열 너비는 가로에서 11.5rem 고정
 - 다음: 가로 전용 천하 지도(드래그 이동), 전투 HUD화, 장비 탭 가로 최적화
 
+## 보안
+- Firebase 웹 키는 공개되는 값이고, 접근 권한은 `firestore.rules`가 막는다. 규칙은 자동 배포되지 않으니 고치면 `npx firebase-tools deploy --only firestore:rules`
+- 배포본에만 CSP가 들어간다. 새 외부 주소를 쓰면 `vite.config.ts`의 `csp()`에도 추가하고 `npm run build` + `npm run preview`로 확인 (dev에서는 막히지 않음)
+- 브라우저 저장소는 `src/store/storage.ts`의 `safeStorage`로 접근 (차단된 브라우저에서 예외가 나지 않게)
+- 세이브는 브라우저에서 계산하므로 조작할 수 있다. 순위표·대전처럼 남과 겨루는 기능은 서버 검증이 먼저다
+
 ## 밸런스 점검 방법
 수치를 바꿀 때는 감으로 하지 말고 시뮬레이션으로 확인:
 `src/engine`의 `simulateBattle`, `autoFormation`, `rollGenerals`(시드 고정)를 import하는 임시 스크립트를

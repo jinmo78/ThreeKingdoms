@@ -162,7 +162,7 @@ function sanitizeRoster(raw: unknown, gear: Record<string, OwnedGear>): Record<s
 export function sanitizeFormation(raw: unknown, roster: Record<string, OwnedGeneral>): Unit[] {
   const seen = new Set<string>();
   const take = (id: unknown) => {
-    if (typeof id !== 'string' || !roster[id] || seen.has(id)) return null;
+    if (typeof id !== 'string' || !Object.prototype.hasOwnProperty.call(roster, id) || seen.has(id)) return null;
     seen.add(id);
     return id;
   };
