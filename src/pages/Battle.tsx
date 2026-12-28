@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AudioSettingsButton } from '../components/AudioGate';
 import { GeneralToken } from '../components/General';
 import { sceneUrl } from '../components/PageHero';
-import { Btn, cn, useLandscape } from '../components/ui';
+import { Btn, cn, useLandscape, usePc } from '../components/ui';
 import { GENERAL_MAP } from '../data/generals';
 import { TROOP, UNIT_TINT } from '../data/meta';
 import { nextStage } from '../data/stages';
@@ -127,13 +127,13 @@ export default function BattlePage() {
 
       <div className={cn(
         'relative flex min-h-0 flex-1 flex-col',
-        showSideLog && 'lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:flex-none',
+        showSideLog && 'lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[minmax(0,1fr)]',
         showSideLog && land && 'land:grid land:grid-cols-[minmax(0,1fr)_12rem] land:flex-none',
       )}>
         {/* 전장 — 항상 남은 높이를 채움 */}
         <div className="battle-stage relative min-h-0 flex-1 overflow-hidden bg-[#DCD0B8]">
           <img src={sceneUrl('scene-campaign.webp')} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-75" />
-          <div className="pointer-events-none absolute inset-0 bg-[#DCD0B8]/45" />
+          <div className="pointer-events-none battle-veil absolute inset-0 bg-[#DCD0B8]/45" />
 
           <div ref={fieldRef} className="relative flex h-full min-h-0 flex-col items-stretch justify-center gap-3 p-3 sm:gap-5 sm:p-4 lg:gap-8 land:gap-2 land:p-2">
             {showCutin && (
@@ -153,7 +153,7 @@ export default function BattlePage() {
 
             {/* 좌하단 미니 로그 티커 */}
             {!done && (
-              <div className="pointer-events-none absolute bottom-2 left-2 z-20 w-[min(18rem,58%)] space-y-0.5 rounded-lg bg-[#EFE6D5]/90 px-2.5 py-1.5 text-xs leading-snug text-[#2C221E] backdrop-blur-sm land:bottom-1.5 land:left-1.5 land:text-[11px]">
+              <div className="pointer-events-none absolute bottom-2 left-2 z-20 pc:hidden w-[min(18rem,58%)] space-y-0.5 rounded-lg bg-[#EFE6D5]/90 px-2.5 py-1.5 text-xs leading-snug text-[#2C221E] backdrop-blur-sm land:bottom-1.5 land:left-1.5 land:text-[11px]">
                 {ticker.map((e) => (
                   <div key={e.id} className="animate-slide-in truncate opacity-90">{briefLog(e)}</div>
                 ))}
@@ -351,7 +351,8 @@ function SideRow({
   side: Side; units: UnitProfile[]; ev: BattleEvent; events: BattleEvent[]; idx: number; cinematic: boolean; speed: number; label: string;
 }) {
   const land = useLandscape();
-  const portrait = land ? 'xs' as const : 'sm' as const;
+  const pc = usePc();
+  const portrait = pc ? 'fill' as const : land ? 'xs' as const : 'sm' as const;
   const announced = new Set<number>();
   if (cinematic) {
     for (let n = 0; n <= idx; n++) {
@@ -376,7 +377,7 @@ function SideRow({
             <div
               key={i}
               className={cn(
-                'relative w-[31%] min-w-[8.5rem] max-w-[15rem] overflow-visible rounded-2xl border-2 p-2.5 transition-all sm:min-w-[10rem] sm:max-w-[17rem] sm:p-3 land:min-w-[7.25rem] land:max-w-[12rem] land:rounded-xl land:p-2',
+                'relative w-[31%] min-w-[8.5rem] max-w-[15rem] overflow-visible rounded-2xl border-2 p-2.5 transition-all sm:min-w-[10rem] sm:max-w-[17rem] sm:p-3 pc:max-w-[25rem] land:min-w-[7.25rem] land:max-w-[12rem] land:rounded-xl land:p-2',
                 side === 0 ? UNIT_TINT[i]?.card ?? 'border-sky-900/70 bg-sky-950/55' : 'border-red-900/70 bg-red-950/50',
                 acting && 'animate-pulse-ring border-amber-400/80',
                 casting && 'synergy-glow',
@@ -398,12 +399,13 @@ function SideRow({
                 </div>
                 <div className={cn(
                   'mt-2 grid grid-cols-3 justify-items-center gap-1 sm:grid-cols-6',
+                  pc && 'pc-battle-slots',
                   justRouted && 'animate-rout-sink',
                   (cinematic ? announced.has(i) : routed) && 'grayscale',
                   cinematic && announced.has(i) && !justRouted && 'translate-y-2.5 opacity-40',
                 )}>
                   {u.members.map((m, mi) => m ? (
-                    <div key={mi} className="relative">
+                    <div key={mi} className={cn('relative', pc && 'w-full')}>
                       <GeneralToken
                         def={m.def}
                         rarity={shownRarity(m.def.rarity, m.promote)}
@@ -413,7 +415,7 @@ function SideRow({
                       {cinematic && hit?.kind === 'dmg' && (
                         <span className={cn(
                           'animate-portrait-hit pointer-events-none absolute left-0 top-0 rounded-lg',
-                          land ? 'h-8 w-8 rounded-md' : 'h-10 w-10',
+                          pc ? 'h-full w-full' : land ? 'h-8 w-8 rounded-md' : 'h-10 w-10',
                         )} />
                       )}
                     </div>
@@ -422,7 +424,7 @@ function SideRow({
                       key={mi}
                       className={cn(
                         'rounded-lg border border-dashed border-stone-700',
-                        land ? 'h-8 w-8 rounded-md' : 'h-10 w-10',
+                        pc ? 'aspect-square w-full' : land ? 'h-8 w-8 rounded-md' : 'h-10 w-10',
                       )}
                     />
                   ))}

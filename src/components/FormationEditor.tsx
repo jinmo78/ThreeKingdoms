@@ -2,7 +2,7 @@
 // 넓은 화면: 칸을 고른 뒤 아래 목록에서 배치. 모바일: 빈 칸 + → 팝업에서 배치
 // 목록에는 새로 켜지는 시너지와 주장 상성을 미리 표시
 import { Coins, Plus, Save, Trash2, Wand2, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { BOND_MAP } from '../data/bonds';
 import { GENERAL_MAP } from '../data/generals';
 import { FACTION, FACTIONS, SLOT_LABEL, STAT_LABEL, TROOP, UNIT_TINT } from '../data/meta';
@@ -21,7 +21,8 @@ import { GearBag } from './GearPanel';
 import { CounterFormationButton } from './CounterFormation';
 import { GeneralDetail, GeneralToken, RarityBadge, Stars, SynergyList, UnitStats } from './General';
 import { MatchupBadge } from './Matchup';
-import { Btn, cn, Hint, Modal, NameSearch, useLandscape } from './ui';
+import { PcFormation } from './PcFormation';
+import { Btn, cn, Hint, Modal, NameSearch, useLandscape, usePc } from './ui';
 
 type Target = { unit: number; slot: Slot };
 type DetailState = { def: GeneralDef; from?: Target };
@@ -80,12 +81,14 @@ function glowingIds(members: (GeneralDef | null)[]): Set<string> {
   return glow;
 }
 
-export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-3' }: {
+export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-3', lead }: {
   /** 상성 힌트 기준 적 부대 (없으면 상성 표시 생략) */
   enemy: UnitProfile[] | null;
   /** 있으면 이 적군에 맞춘 유료 편성 버튼을 자동 편성 옆에 둔다 */
   counter?: { enemies: EnemyUnit[]; unlocked: boolean; lockedNote?: string };
   unitGridClass?: string;
+  /** PC 편성판 도구 줄 맨 앞에 놓을 것 (상대 고르기) */
+  lead?: ReactNode;
 }) {
   const roster = useGame((s) => s.roster);
   const gear = useGame((s) => s.gear);
@@ -103,6 +106,8 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
   const [info, setInfo] = useState<number | null>(null);
   const [picker, setPicker] = useState(false);
   const land = useLandscape();
+  const pc = usePc();
+  const [gearOpen, setGearOpen] = useState(false);
   const [presetOpen, setPresetOpen] = useState(false);
   const enemyTroops = enemy?.map((e) => e.troop) ?? [];
 
@@ -170,7 +175,18 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
   }
 
   return (
-    <div className={land ? 'flex h-full min-h-0 flex-col gap-1 overflow-hidden' : 'space-y-3'}>
+    <div className={pc ? 'flex min-h-0 flex-1 flex-col gap-3' : land ? 'flex h-full min-h-0 flex-col gap-1 overflow-hidden' : 'space-y-3'}>
+      {pc ? (
+        <PcFormation
+          lead={lead}
+          counter={counter && <CounterFormationButton enemies={counter.enemies} unlocked={counter.unlocked} lockedNote={counter.lockedNote} />}
+          enemy={enemy} enemyTroops={enemyTroops} totalPower={totalPower}
+          target={target} setTarget={setTarget} onDetail={(def, from) => setDetail({ def, from })}
+          onAuto={() => { autoForm(); setAutoNote(true); setTarget({ unit: 0, slot: 'commander' }); }} autoNote={autoNote}
+          onPresets={() => setPresetOpen(true)} onGear={() => setGearOpen(true)}
+          listed={listed} filter={filter} setFilter={setFilter} benchOnly={benchOnly} setBenchOnly={setBenchOnly} query={query} setQuery={setQuery}
+        />
+      ) : (<>
       <div className="flex flex-wrap items-center gap-2">
         <Btn variant="gold" size="sm" onClick={() => { autoForm(); setAutoNote(true); setTarget({ unit: 0, slot: 'commander' }); }}>
           <Wand2 size={14} /> 자동 편성 <span className="text-[10px] font-normal opacity-80">무료</span>
@@ -337,8 +353,20 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
         </section>
       )}
 
-      {land && presetOpen && (
-        <Modal wide onClose={() => setPresetOpen(false)}>
+      </>)}
+
+      {pc && gearOpen && (
+        <Modal wide board onClose={() => setGearOpen(false)}>
+          <div className="mb-2 flex shrink-0 items-center justify-between">
+            <h3 className="font-serif text-xl font-black">장비</h3>
+            <button type="button" onClick={() => setGearOpen(false)} aria-label="닫기" className="rounded-lg p-2"><X size={20} /></button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto"><GearBag /></div>
+        </Modal>
+      )}
+
+      {(land || pc) && presetOpen && (
+        <Modal wide={land} onClose={() => setPresetOpen(false)}>
           <div className="mb-2 flex shrink-0 items-center justify-between">
             <h3 className="font-serif text-base font-black text-[#2C221E]">편성 저장 · 불러오기</h3>
             <button type="button" onClick={() => setPresetOpen(false)} aria-label="닫기" className="rounded-lg p-1 text-stone-400 hover:bg-stone-800"><X size={18} /></button>

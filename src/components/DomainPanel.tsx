@@ -12,6 +12,31 @@ import { Btn, Modal, cn } from './ui';
 
 const fmt = (n: number) => Math.floor(n).toLocaleString('ko-KR');
 
+/** PC 위쪽 자원 표시줄: 점령한 성 · 시간당 수입 · 징수 */
+export function DomainHud({ now }: { now: number }) {
+  const castles = useGame((s) => s.castles) ?? {};
+  const collectGold = useGame((s) => s.collectGold);
+  const reports = useGame((s) => s.threatReports) ?? [];
+  const [logOpen, setLogOpen] = useState(false);
+  const list = Object.entries(castles);
+  if (list.length === 0) return null;
+  const income = list.reduce((n, [id, c]) => n + incomePerHour(stageIndex(id), c), 0);
+  const stored = list.reduce((n, [id, c]) => n + accrued(stageIndex(id), c, now), 0);
+  return (
+    <>
+      <div className="pc-res"><i>영지</i><b className="tabular">{list.length}<small>성</small></b></div>
+      <div className="pc-res"><i>수입</i><b className="tabular">+{fmt(income)}<small>/시</small></b></div>
+      <button type="button" disabled={stored < 1} onClick={() => collectGold()} className="pc-collect tabular">
+        <Coins size={16} /> 징수 {fmt(stored)}
+      </button>
+      {reports.length > 0 && (
+        <button type="button" onClick={() => setLogOpen(true)} title="공성 전보" aria-label="공성 전보" className="pc-icon"><ScrollText size={17} /></button>
+      )}
+      {logOpen && <ThreatLogModal onClose={() => setLogOpen(false)} />}
+    </>
+  );
+}
+
 /** 지도 위 영지 요약: 전체 시간당 수입과 지금 징수할 수 있는 금화 */
 export function DomainBar({ castles, now, compact }: { castles: Record<string, Castle>; now: number; compact?: boolean }) {
   const collectGold = useGame((s) => s.collectGold);
@@ -89,7 +114,7 @@ export function ThreatBanner({ now }: { now: number }) {
   const title = STAGE_MAP[due.stageId]?.title ?? due.stageId;
   const rest = arrivedThreats(threats, now).length - 1;
   return (
-    <div className="mb-2 rounded-xl border border-[#B8332A]/50 bg-[#EFE6D5] px-3 py-2 text-xs text-[#2C221E] shadow-sm">
+    <div className="threat-card mb-2 rounded-xl border border-[#B8332A]/50 bg-[#EFE6D5] px-3 py-2 text-xs text-[#2C221E] shadow-sm">
       <div className="font-bold text-[#B8332A]">
         {lord?.name ?? '군주'} · {title} 공격
         {rest > 0 && <span className="ml-1 font-normal text-[#6E5D4F]">외 {rest}건</span>}

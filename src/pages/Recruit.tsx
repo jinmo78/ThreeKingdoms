@@ -5,7 +5,8 @@ import { createPortal } from 'react-dom';
 import { Desk } from '../components/Desk';
 import { GeneralDetail, GeneralToken } from '../components/General';
 import { sceneUrl } from '../components/PageHero';
-import { Btn, cn, Hint, Modal, Panel, useLandscape } from '../components/ui';
+import { PcPanel } from '../components/PcShell';
+import { Btn, cn, Hint, Modal, Panel, useLandscape, usePc } from '../components/ui';
 import { RECRUITABLE } from '../data/generals';
 import { FACTION, TROOP } from '../data/meta';
 import {
@@ -39,6 +40,7 @@ export default function Recruit() {
   const [ratesOpen, setRatesOpen] = useState(false);
   const [attendNote, setAttendNote] = useState<string | null>(null);
   const land = useLandscape();
+  const pc = usePc();
 
   useEffect(() => {
     refreshDailyFree();
@@ -188,7 +190,7 @@ export default function Recruit() {
   const overlays = (
     <>
       {phase === 'reveal' && createPortal(
-        <div className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden bg-[#241B15]/94 land:overflow-hidden">
+        <div data-overlay className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden bg-[#241B15]/94 land:overflow-hidden">
           <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col items-center justify-center px-3 py-4 land:h-full land:min-h-0 land:justify-center land:overflow-hidden land:py-2">
             <div className="mb-3 flex w-full items-center justify-between gap-2">
               <p className="min-w-0 text-xs text-[#E7DCC8]">
@@ -259,6 +261,48 @@ export default function Recruit() {
           {command}
         </div>
         {stage}
+        {overlays}
+      </div>
+    );
+  }
+
+  // PC: 배경 그림을 그대로 살리고, 왼쪽에 출석 · 확률, 가운데 아래에 큰 등용 단추
+  if (pc) {
+    const done = attend.claimedToday ? ((attendStreak - 1) % 7) + 1 : (attend.nextStreak - 1) % 7;
+    return (
+      <div className="pc-page">
+        <div className="flex w-[19rem] flex-col gap-3">
+          <PcPanel title="출석" aside={<span className="text-sm font-bold text-amber-200">연속 {attend.claimedToday ? attendStreak : Math.max(0, attend.nextStreak - 1)}일</span>}>
+            <div className="grid grid-cols-4 gap-1.5">
+              {ATTEND_REWARDS.map((n, i) => (
+                <div key={i} className={cn('rounded-md border py-1.5 text-center',
+                  i < done ? 'border-emerald-300/50 bg-emerald-950 text-emerald-300'
+                    : i === done && attend.canClaim ? 'border-amber-300 bg-amber-400/25 text-amber-200' : 'border-stone-700 text-stone-300')}>
+                  <div className="text-xs">{i + 1}일</div>
+                  <div className="text-lg font-black leading-tight">{i < done ? '✓' : `+${n}`}</div>
+                </div>
+              ))}
+            </div>
+            <Btn variant={attend.canClaim ? 'gold' : 'ghost'} disabled={!attend.canClaim} onClick={onAttend} className="mt-3 w-full">
+              <Gift size={17} /> {attend.canClaim ? `출석 · 무료 +${attend.reward}` : '출석 완료'}
+            </Btn>
+          </PcPanel>
+          <PcPanel title={<span className="inline-flex items-center gap-1.5">확률 <Hint text={`매일 무료 ${FREE_DAILY_PULLS}. 1회 ${PULL_COST.single} · 10연 ${PULL_COST.ten}. ★5 이후 환급 SSR ${DUPLICATE_REFUND.SSR} · SR ${DUPLICATE_REFUND.SR} · R ${DUPLICATE_REFUND.R}.`} /></span>}
+            className="[&>div]:overflow-visible">
+            <RatesBody />
+          </PcPanel>
+        </div>
+        <div className="pc-pull-dock pointer-events-none absolute inset-x-0 bottom-6 flex flex-col items-center gap-4 [&_button]:pointer-events-auto">
+          <div className="flex items-center gap-3">
+            <div className="pc-res"><i>도감</i><b className="tabular">{ownedCount}/{RECRUITABLE.length}</b></div>
+            <div className="pc-res pc-res-gold"><i>무료</i><b className="tabular">{freePulls}</b></div>
+            <div className="pc-res"><i>누적</i><b className="tabular">{totalPulls.toLocaleString()}</b></div>
+          </div>
+          <div className="flex gap-5">
+            <PcPull label="1회 등용" cost={cost1} disabled={phase === 'reveal' || gold < cost1.gold} onClick={() => pull(1)} />
+            <PcPull label="10연 등용" cost={cost10} disabled={phase === 'reveal' || gold < cost10.gold} onClick={() => pull(10)} note="SR 확정" />
+          </div>
+        </div>
         {overlays}
       </div>
     );
@@ -339,6 +383,22 @@ function Motes() {
         <span key={i} className="mote" style={{ left: '50%', top: '30%', '--dx': dx, '--dy': dy, animationDelay: `${i * 0.08}s` } as CSSProperties} />
       ))}
     </span>
+  );
+}
+
+function PcPull({ label, cost, disabled, onClick, note }: {
+  label: string; cost: { freeUsed: number; gold: number }; disabled: boolean; onClick: () => void; note?: string;
+}) {
+  return (
+    <button type="button" disabled={disabled} onClick={onClick} className={cn('btn-war relative w-72! flex-col gap-1! py-4 tracking-normal! disabled:opacity-45', note && 'btn-gold')}>
+      <span className="text-2xl">{label}</span>
+      <span className="flex items-center gap-1.5 font-sans text-base font-bold">
+        {cost.freeUsed > 0 && <span>무료 {cost.freeUsed}</span>}
+        {cost.freeUsed > 0 && cost.gold > 0 && <span>+</span>}
+        {cost.gold > 0 && <span className="inline-flex items-center gap-1"><Coins size={16} />{cost.gold.toLocaleString()}</span>}
+        {note && <span>· {note}</span>}
+      </span>
+    </button>
   );
 }
 

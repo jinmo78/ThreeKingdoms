@@ -21,7 +21,7 @@ pages, components   화면과 입력만
 - 보상·해금·행군·내정 적용은 `gameStore`다. `battle.ts`를 고친다고 금화 공식이 바뀌지 않고, 그 반대도 같다.
 - 저장되는 것은 `pickSave()` 필드와 `entered`, `view`뿐이다. 전투 로그, 모의전 설정, 모의전 기록, `focusStage`는 새로고침하면 사라진다. 보상은 전투 화면을 열기 **전에** 저장 본문에 들어간다.
 
-화면 (`App.tsx`): 타이틀 → 원정 `campaign` · 편성 `formation` · 등용 `recruit` · 장수록 `roster` · 도전 `challenge` · 전투 `battle`. 가로(높이 500px 이하)는 `LandShell`이 같은 스토어를 다른 배치로 그린다. 세로는 기존 페이지. 규칙은 한 벌이다.
+화면 (`App.tsx`): 타이틀 → 원정 `campaign` · 편성 `formation` · 등용 `recruit` · 장수록 `roster` · 도전 `challenge` · 전투 `battle`. 가로(높이 500px 이하)는 `LandShell`이 같은 스토어를 다른 배치로 그린다. PC(폭 1024px·높이 501px 이상)는 `PcShell`이 스크롤 없는 한 화면으로 그린다. 세로는 기존 페이지. 규칙은 한 벌이다.
 
 ---
 

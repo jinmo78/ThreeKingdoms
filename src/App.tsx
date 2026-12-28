@@ -1,10 +1,12 @@
-import { BookOpen, Coins, Flag, Swords, Target, Users, type LucideIcon } from 'lucide-react';
+import { Coins } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { audioManager } from './audio/audioManager';
 import { BannerEmblem } from './components/BannerEmblem';
 import { AudioSettingsButton } from './components/AudioGate';
 import { AccountButton, GameConflict } from './components/CloudAccount';
-import { cn, ReloadButton, useLandscape } from './components/ui';
+import { PcShell } from './components/PcShell';
+import { TABS } from './components/tabs';
+import { cn, ReloadButton, useLandscape, usePc } from './components/ui';
 import BattlePage from './pages/Battle';
 import Campaign from './pages/Campaign';
 import Challenge from './pages/Challenge';
@@ -12,16 +14,9 @@ import Formation from './pages/Formation';
 import Recruit from './pages/Recruit';
 import Roster from './pages/Roster';
 import TitleScreen from './pages/TitleScreen';
-import { useGame, type View } from './store/gameStore';
+import { useGame } from './store/gameStore';
 import { GAME_SUBTITLE, GAME_TITLE } from './config';
 
-const TABS: { id: View; label: string; icon: LucideIcon }[] = [
-  { id: 'campaign', label: '출진', icon: Swords },
-  { id: 'formation', label: '편성', icon: Users },
-  { id: 'challenge', label: '도전', icon: Target },
-  { id: 'recruit', label: '등용', icon: Flag },
-  { id: 'roster', label: '장수록', icon: BookOpen },
-];
 
 function useSaveHydrated() {
   const [ready, setReady] = useState(false);
@@ -37,6 +32,7 @@ function useSaveHydrated() {
 export default function App() {
   const hydrated = useSaveHydrated();
   const land = useLandscape();
+  const pc = usePc();
   const started = useGame((s) => s.started);
   const entered = useGame((s) => s.entered);
   const view = useGame((s) => s.view);
@@ -55,6 +51,18 @@ export default function App() {
   if (!hydrated) return <div className="min-h-dvh" />;
   if (!started || !entered) return <TitleScreen />;
   if (land) return <LandShell />;
+  if (pc) {
+    return (
+      <PcShell>
+        {view === 'campaign' && <Campaign />}
+        {view === 'formation' && <Formation />}
+        {view === 'recruit' && <Recruit />}
+        {view === 'roster' && <Roster />}
+        {view === 'challenge' && <Challenge />}
+        {view === 'battle' && <BattlePage />}
+      </PcShell>
+    );
+  }
 
   return (
     <div className={cn('mx-auto flex max-w-6xl flex-col', inBattle ? 'h-dvh max-h-dvh overflow-hidden' : 'min-h-screen')}>
@@ -68,11 +76,6 @@ export default function App() {
                 <div className="text-[10px] tracking-[0.2em] text-[#E8D4A8]">{GAME_SUBTITLE}</div>
               </div>
             </button>
-            <nav className="ml-6 hidden gap-1 lg:flex">
-              {TABS.map((t) => (
-                <TabButton key={t.id} active={view === t.id} onClick={() => setView(t.id)} icon={t.icon} label={t.label} />
-              ))}
-            </nav>
             <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
               <AccountButton />
               <ReloadButton />
@@ -186,16 +189,5 @@ function LandShell() {
       )}
       <GameConflict />
     </div>
-  );
-}
-
-function TabButton({ active, onClick, icon: Icon, label }: { active: boolean; onClick: () => void; icon: LucideIcon; label: string }) {
-  return (
-    <button type="button" onClick={onClick}
-      className={cn('flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 font-serif text-sm font-bold transition-colors',
-        active ? 'bg-[#B8332A] text-[#EFE6D5]' : 'text-[#F3D078] hover:bg-[#E2B866]/20')}>
-      <Icon size={15} />
-      {label}
-    </button>
   );
 }

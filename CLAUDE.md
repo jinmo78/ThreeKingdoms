@@ -63,6 +63,13 @@
 - 가로에서 편성·도전·등용·장수록은 모달이 아니라 출진처럼 전체 화면 페이지(LandShell의 scroll-sheet main, 오른쪽 메뉴 열 유지 + 출진 버튼으로 지도 복귀). 4개 화면 가로화 (2026-11-19): 각 페이지가 `useLandscape()`로 가로 전용 배치를 따로 그림(세로 UI는 그대로). 편성 = 3부대 가로 한 줄 + 장수 선택은 모달 목록(`picker`, 2열), 저장·불러오기는 버튼→모달, 스탯·시너지·장비는 숨김. 도전 = 왼쪽 17rem 요약·출진 / 오른쪽 편성(각각 자체 스크롤). 등용 = 왼쪽 출석·뽑기 / 오른쪽 장면. 장수록 = 탭·필터 한 줄 + 2행 가로 스크롤 타일. `.hslide` 열 너비는 가로에서 11.5rem 고정
 - 다음: 가로 전용 천하 지도(드래그 이동), 전투 HUD화, 장비 탭 가로 최적화
 
+## PC 게임 화면 (2026-12-28)
+- 조건: 폭 1024px 이상 + 높이 501px 이상. CSS `pc:` 변형 ↔ JS `usePc()`(ui.tsx), 두 조건은 항상 같게 유지. 세로·가로 폰 UI는 따로 두고 건드리지 않는다
+- `App.tsx`가 PC면 `PcShell`(src/components/PcShell.tsx)을 그린다: 위 자원 바(영지·수입·징수·금화) + 장면 배경 + 아래 메뉴(숫자키 1~5, 입력 중이거나 모달·`[data-overlay]`가 떠 있으면 무시). 전투 중에는 둘 다 숨김
+- 각 페이지가 `usePc()`로 PC 배치를 따로 그림. 출진 = 전체 화면 지도 + 오른쪽 고정 군령, 편성 = `PcFormation`(3부대 판 + 아래 대기 명단, 끌어 놓기), 도전 = `PcVersus`(아군 · 대결 · 적군), 장수록 = 카드 격자 + 오른쪽 상세
+- 색은 `.pc-ui`(index.css)가 양피지용 색 변수를 어두운 판용으로 다시 매핑한다. 새 색을 하드코딩하면 PC에서 안 보일 수 있으니 확인. `Modal`은 PC에서 자동으로 어두운 판
+- 초상 크기는 화면 높이로 정한다(`.pc-slots`, `.pc-row-slots`, `.pc-battle-slots`의 clamp). 높이 800px 이하는 `@media (max-height: 800px)` 묶음에서 위아래 바를 얇게
+
 ## 보안
 - Firebase 웹 키는 공개되는 값이고, 접근 권한은 `firestore.rules`가 막는다. 규칙은 자동 배포되지 않으니 고치면 `npx firebase-tools deploy --only firestore:rules`
 - 배포본에만 CSP가 들어간다. 새 외부 주소를 쓰면 `vite.config.ts`의 `csp()`에도 추가하고 `npm run build` + `npm run preview`로 확인 (dev에서는 막히지 않음)

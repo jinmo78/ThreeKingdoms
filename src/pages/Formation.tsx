@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { Desk } from '../components/Desk';
 import { FormationEditor } from '../components/FormationEditor';
 import { TroopAdviceBox } from '../components/Matchup';
-import { useLandscape } from '../components/ui';
+import { useLandscape, usePc } from '../components/ui';
 import { isUnlocked, STAGES, STAGE_MAP } from '../data/stages';
 import { practiceOpponent } from '../engine/aiArmy';
 import { conquestFloor } from '../engine/conquest';
@@ -43,6 +43,7 @@ export default function Formation() {
   );
   const enemy = useMemo(() => enemyUnitsToProfiles(enemyUnits), [enemyUnits]);
   const land = useLandscape();
+  const pc = usePc();
 
   const opponent = (
     <label className="flex items-center gap-2 text-xs text-stone-400">
@@ -60,6 +61,7 @@ export default function Formation() {
 
   const editor = (
     <FormationEditor
+        lead={pc && <div className="w-64">{opponent}</div>}
         enemy={enemy}
         counter={{
           enemies: enemyUnits,
@@ -68,6 +70,8 @@ export default function Formation() {
         }}
       />
   );
+
+  if (pc) return <div className="pc-page">{editor}</div>;
 
   if (land) {
     return (

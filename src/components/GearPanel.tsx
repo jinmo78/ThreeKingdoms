@@ -59,7 +59,7 @@ export function GearBag() {
           </button>
         ))}
       </div>
-      <div className={land ? 'flex min-h-0 flex-1 gap-3 overflow-x-auto' : 'contents'}>
+      <div className={land ? 'flex min-h-0 flex-1 gap-3 overflow-x-auto' : 'contents pc:grid pc:auto-cols-fr pc:grid-flow-col pc:gap-5'}>
       {SLOT_ORDER.map((slot) => {
         const list = GEAR.filter((g) => {
           if (g.slot !== slot || (slotFilter !== 'all' && slot !== slotFilter)) return false;
@@ -72,7 +72,7 @@ export function GearBag() {
         return (
           <section key={slot} className={land ? 'shrink-0' : undefined}>
             <h3 className="mb-2 text-sm font-black text-stone-300">{GEAR_SLOT_LABEL[slot]}</h3>
-            <div className={land ? 'flex gap-1.5' : 'grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2'}>
+            <div className={land ? 'flex gap-1.5' : 'grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2 pc:grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))]'}>
               {list.map((def) => {
                 const item = bag[def.id];
                 const rank = item ? gearRarity(def, item.promote) : def.rarity;
@@ -248,7 +248,7 @@ export function EquippedGear({ generalId }: { generalId: string }) {
               )}
             >
               {!worn && (
-                <span aria-hidden className="pointer-events-none absolute text-4xl font-serif text-[#E2B866]/25">{SLOT_MARK[slot]}</span>
+                <span aria-hidden className="pointer-events-none absolute text-4xl font-serif text-[#E2B866]/25 pc:opacity-30">{SLOT_MARK[slot]}</span>
               )}
               <span className="relative text-[10px] font-bold text-stone-500">
                 {GEAR_SLOT_LABEL[slot]}

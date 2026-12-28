@@ -230,15 +230,15 @@ function StatRadar({ stats, bonus, power, powerAdd, rate, rateAdd }: {
       <polygon points={shape} fill="rgba(198,161,91,0.35)" stroke="#E2B866" strokeWidth="1.5" />
       {axes.map((axis, i) => {
         const [x, y] = point(i, 1.28);
-        const [vx, vy] = point(i, Math.max(0.08, Math.min(1, axis.value / axis.max)));
         const addText = axis.label === '위력' || axis.label === '발동'
           ? (axis.add ? `+${Math.round(axis.add * 100)}%` : '')
           : (axis.add ? `+${axis.add}` : '');
         return (
           <g key={axis.label}>
-            <text x={x} y={y} textAnchor="middle" className="fill-current text-[11px] font-bold">{axis.label}</text>
-            <text x={vx} y={vy - 8} textAnchor="middle" className="fill-current text-[10px] font-bold">{axis.text}</text>
-            {addText && <text x={vx} y={vy + 4} textAnchor="middle" className="fill-emerald-300 text-[9px] font-bold">{addText}</text>}
+            <text x={x} y={y - 4} textAnchor="middle" className="fill-current text-[11px] font-bold opacity-75">{axis.label}</text>
+            <text x={x} y={y + 9} textAnchor="middle" className="fill-current text-[11px] font-black">
+              {axis.text}{addText && <tspan dx="3" className="fill-emerald-300 text-[9px] font-bold">{addText}</tspan>}
+            </text>
           </g>
         );
       })}

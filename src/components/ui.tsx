@@ -9,13 +9,23 @@ export function cn(...cls: (string | false | null | undefined)[]) {
 /** 폰 가로 화면(높이 500px 이하). index.css의 `land:` 변형과 같은 조건 */
 const LAND_QUERY = '(orientation: landscape) and (max-height: 500px)';
 export function useLandscape() {
+  return useMedia(LAND_QUERY);
+}
+
+/** PC 화면. index.css의 `pc:` 변형과 같은 조건이고 폰 가로(`land`)와 겹치지 않는다 */
+const PC_QUERY = '(min-width: 1024px) and (min-height: 501px)';
+export function usePc() {
+  return useMedia(PC_QUERY);
+}
+
+function useMedia(query: string) {
   return useSyncExternalStore(
     (cb) => {
-      const m = window.matchMedia(LAND_QUERY);
+      const m = window.matchMedia(query);
       m.addEventListener('change', cb);
       return () => m.removeEventListener('change', cb);
     },
-    () => window.matchMedia(LAND_QUERY).matches,
+    () => window.matchMedia(query).matches,
   );
 }
 
@@ -60,6 +70,7 @@ export function Btn({
       title={title}
       onClick={onClick}
       disabled={disabled}
+      data-variant={variant}
       className={cn(
         'inline-flex items-center justify-center gap-1.5 rounded-xl font-bold transition-colors active:scale-[0.98]',
         'disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none',
@@ -159,8 +170,10 @@ export function Hint({ text }: { text: ReactNode }) {
 const openModals: HTMLElement[] = [];
 const FOCUSABLE = 'button:not([disabled]), a[href], input, select, textarea';
 
-export function Modal({ children, onClose, wide, ink }: { children: ReactNode; onClose: () => void; wide?: boolean; ink?: boolean }) {
+/** board: PC에서 편성판처럼 넓은 내용을 어두운 게임 판으로 크게 띄운다 (wide와 함께 쓴다) */
+export function Modal({ children, onClose, wide, ink, board }: { children: ReactNode; onClose: () => void; wide?: boolean; ink?: boolean; board?: boolean }) {
   const boxRef = useRef<HTMLDivElement>(null);
+  const pc = usePc();
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; });
 
@@ -208,6 +221,7 @@ export function Modal({ children, onClose, wide, ink }: { children: ReactNode; o
           'outline-none animate-slide-in flex max-h-[92dvh] w-full flex-col overscroll-contain rounded-t-2xl border border-[#8C6D46] bg-[#EFE6D5] p-5 text-[#2C221E] shadow-sm land:max-h-[calc(100dvh-0.75rem)]! land:p-3 sm:rounded-2xl',
           ink && 'border-2 border-[#8C6D46] bg-[#EFE6D5] text-[#2C221E]',
           wide ? 'h-[92dvh] max-w-4xl overflow-hidden land:h-[calc(100dvh-0.75rem)]! land:max-w-none!' : 'max-w-lg overflow-y-auto',
+          pc && 'pc-ui pc-board', pc && board && 'pc-board-full',
         )}
         onClick={(e) => e.stopPropagation()}
       >

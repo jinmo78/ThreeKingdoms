@@ -4,10 +4,13 @@ import { useState } from 'react';
 import { Desk, type Slip } from '../components/Desk';
 import { GearBag } from '../components/GearPanel';
 import { GeneralCard, GeneralDetail, GeneralToken, RarityBadge } from '../components/General';
-import { Btn, cn, Hint, Modal, NameSearch, useLandscape } from '../components/ui';
+import { PcCard } from '../components/PcCards';
+import { PcPanel, PcTabs } from '../components/PcShell';
+import { Btn, cn, Hint, Modal, NameSearch, useLandscape, usePc } from '../components/ui';
 import { BONDS, bondMembers, type BondDef } from '../data/bonds';
 import { RECRUITABLE } from '../data/generals';
 import { FACTION, FACTIONS } from '../data/meta';
+import { portraitFullImageUrl } from '../data/portraitImages';
 import { bonusText } from '../engine/synergy';
 import { shownRarity } from '../engine/unit';
 import { useGame } from '../store/gameStore';
@@ -26,6 +29,7 @@ export default function Roster() {
   const [rules, setRules] = useState(false);
   const [fac, setFac] = useState<'all' | Faction>('all');
   const land = useLandscape();
+  const pc = usePc();
   const openBond = BONDS.find((b) => b.id === bondId);
   const ownedCount = RECRUITABLE.filter((g) => roster[g.id]).length;
   const slips: Slip[] = [
@@ -33,6 +37,72 @@ export default function Roster() {
     { id: 'gear', han: '裝', label: '장비', on: tab === 'gear', onClick: () => setTab('gear') },
     { id: 'bonds', han: '緣', label: '인연', on: tab === 'bonds', onClick: () => setTab('bonds') },
   ];
+
+  // PC: 왼쪽 카드 목록, 오른쪽에 고른 장수의 전신과 능력치를 늘 펼쳐 둔다
+  if (pc) {
+    const list = RECRUITABLE.filter((g) => {
+      if (fac !== 'all' && g.faction !== fac) return false;
+      if (ownFilter === 'owned' && !roster[g.id]) return false;
+      if (ownFilter === 'missing' && roster[g.id]) return false;
+      if (rarity !== 'all' && shownRarity(g.rarity, roster[g.id]?.promote) !== rarity) return false;
+      return !query.trim() || g.name.includes(query.trim());
+    }).sort((a, b) => FACTIONS.indexOf(a.faction) - FACTIONS.indexOf(b.faction));
+    const shown = detail ?? list.find((g) => roster[g.id]) ?? list[0] ?? null;
+    const full = shown && portraitFullImageUrl(shown.id);
+    return (
+      <div className="pc-page">
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <PcTabs slips={slips} />
+          <div className="ml-auto w-56">{tab === 'generals' && <NameSearch value={query} onChange={setQuery} placeholder="장수 이름" />}</div>
+          <div className="pc-res"><i>도감</i><b className="tabular">{ownedCount}/{RECRUITABLE.length}</b></div>
+        </div>
+        {tab === 'generals' && (
+          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_22rem] gap-3 xl:grid-cols-[minmax(0,1fr)_26rem]">
+            <section className="pc-panel flex min-h-0 flex-col">
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[#8C6D46]/50 p-3">
+                {(['all', ...FACTIONS] as const).map((id) => (
+                  <button key={id} type="button" className="pc-chip" data-on={fac === id} onClick={() => setFac(id)}>{id === 'all' ? '모든 세력' : FACTION[id].full}</button>
+                ))}
+                <span className="w-2" />
+                {(['all', 'SSR', 'SR', 'R'] as const).map((id) => (
+                  <button key={id} type="button" className="pc-chip" data-on={rarity === id} onClick={() => setRarity(id)}>{id === 'all' ? '모든 등급' : id}</button>
+                ))}
+                <span className="w-2" />
+                {([['all', '전체'], ['owned', '등용'], ['missing', '미등용']] as const).map(([id, label]) => (
+                  <button key={id} type="button" className="pc-chip" data-on={ownFilter === id} onClick={() => setOwnFilter(id)}>{label}</button>
+                ))}
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-3">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(6.75rem,1fr))] gap-2.5">
+                  {list.map((g) => <PcCard key={g.id} def={g} owned={roster[g.id]} selected={shown?.id === g.id} onClick={() => setDetail(g)} />)}
+                </div>
+                {list.length === 0 && <p className="py-10 text-center text-stone-400">해당 없음</p>}
+              </div>
+            </section>
+            {shown && (
+              <section className="pc-panel min-h-0 overflow-y-auto">
+                {full && (
+                  <div className="relative h-72 overflow-hidden rounded-t-[9px]">
+                    <img src={full} alt={`${shown.name} 전신`} className="h-full w-full object-cover object-top brightness-125" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#18110d] via-transparent to-transparent" />
+                  </div>
+                )}
+                <div className="p-4"><GeneralDetail key={shown.id} def={shown} owned={roster[shown.id]} /></div>
+              </section>
+            )}
+          </div>
+        )}
+        {tab === 'gear' && <PcPanel className="flex-1"><GearBag /></PcPanel>}
+        {tab === 'bonds' && (
+          <PcPanel className="flex-1" title={<span className="inline-flex items-center gap-1.5">인연 <Hint text={<RulesBody />} /></span>}>
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+              {BONDS.map((b) => <BondCard key={b.id} bond={b} roster={roster} onPick={(g) => { setDetail(g); setTab('generals'); }} />)}
+            </div>
+          </PcPanel>
+        )}
+      </div>
+    );
+  }
 
   const page = (
     <>

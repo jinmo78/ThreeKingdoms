@@ -1,13 +1,15 @@
 ﻿// 도전 — 천하 토벌전(끝없는 도전) · 모의전(연습 전투)
 import { BarChart3, Coins, Crown, Dices, Eye, Lock, Mountain, Swords, Target } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { CounterFormationButton } from '../components/CounterFormation';
 import { EnemyLineup } from '../components/EnemyLineup';
 import { FormationEditor } from '../components/FormationEditor';
 import { Desk, type Slip } from '../components/Desk';
 import { TroopAdviceBox } from '../components/Matchup';
 import { PowerCompare } from '../components/UnitPreview';
-import { Btn, cn, Panel, useLandscape } from '../components/ui';
+import { PcUnitRow } from '../components/PcCards';
+import { PcPanel, PcTabs } from '../components/PcShell';
+import { Btn, cn, Modal, Panel, useLandscape, usePc } from '../components/ui';
 import { ARMY_THEMES, practiceOpponent, themeLabel } from '../engine/aiArmy';
 import { simulateBattle } from '../engine/battle';
 import { conquestFloor, imprintBonus, UNIFY_FLOOR } from '../engine/conquest';
@@ -69,6 +71,7 @@ function Practice({ slips }: { slips?: Slip[] }) {
   const addRecord = useGame((s) => s.addPracticeRecord);
   const [measuring, setMeasuring] = useState(false);
   const land = useLandscape();
+  const pc = usePc();
 
   const mine = useMemo(() => playerProfiles(formation, roster, gear), [formation, roster, gear]);
   // 상대 레벨 = 출진 장수 평균 레벨 + 강도
@@ -96,6 +99,40 @@ function Practice({ slips }: { slips?: Slip[] }) {
       addRecord({ opponent, commanders, winRate: wins / MEASURE_SEEDS.length, avgChains: chains / MEASURE_SEEDS.length });
       setMeasuring(false);
     }, 30);
+  }
+
+  if (pc) {
+    return (
+      <PcVersus slips={slips} mine={mine} enemy={enemyProf} foe={opponent} head="모의전" sub="보상 없음"
+        action={<button type="button" className="btn-war disabled:opacity-50" disabled={mine.length === 0} onClick={() => startPractice(enemies, `모의전 · ${themeLabel(practice.theme)}`)}><Eye size={20} /> 관전</button>}>
+        <Btn variant="gold" className="w-full" onClick={measure} disabled={measuring || mine.length === 0}><BarChart3 size={16} /> {measuring ? '측정' : '100전 승률'}</Btn>
+        <CounterFormationButton enemies={enemies} unlocked className="w-full" />
+        <div>
+          <div className="mb-1.5 text-sm font-bold text-stone-300">상대 군단</div>
+          <div className="flex flex-wrap gap-1.5">
+            {ARMY_THEMES.map((t) => <button key={t} type="button" className="pc-chip" data-on={practice.theme === t} onClick={() => setPractice({ theme: t })}>{themeLabel(t)}</button>)}
+          </div>
+        </div>
+        <div>
+          <div className="mb-1.5 text-sm font-bold text-stone-300">강도 · 평균 Lv.{avgLevel}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {DIFFS.map((d) => <button key={d.value} type="button" className="pc-chip" data-on={practice.diff === d.value} onClick={() => setPractice({ diff: d.value })}>{d.label}</button>)}
+            <button type="button" className="pc-chip inline-flex items-center gap-1" onClick={() => setPractice({ seed: randomSeed() })}><Dices size={15} /> 새 상대</button>
+          </div>
+        </div>
+        {log.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="text-sm font-bold text-stone-300">측정 기록</div>
+            {log.map((r) => (
+              <div key={r.id} className="flex items-center gap-2 rounded-md bg-stone-950/70 px-3 py-2 text-xs">
+                <span className="min-w-0 flex-1"><b className="block truncate">{r.commanders}</b><span className="block truncate text-stone-400">{r.opponent} · 연쇄 {r.avgChains.toFixed(1)}</span></span>
+                <b className={cn('tabular text-xl', r.winRate >= 0.7 ? 'text-emerald-300' : r.winRate >= 0.4 ? 'text-amber-300' : 'text-red-300')}>{Math.round(r.winRate * 100)}%</b>
+              </div>
+            ))}
+          </div>
+        )}
+      </PcVersus>
+    );
   }
 
   const setupPanels = (
@@ -221,6 +258,7 @@ function Conquest({ slips }: { slips?: Slip[] }) {
   const gear = useGame((s) => s.gear);
   const startConquest = useGame((s) => s.startConquest);
   const land = useLandscape();
+  const pc = usePc();
 
   const imprint = imprintBonus(best);
   const floor = useMemo(() => conquestFloor(best + 1), [best]);
@@ -240,11 +278,41 @@ function Conquest({ slips }: { slips?: Slip[] }) {
       </div>
     );
     if (land) return locked;
+    if (pc) return <div className="pc-page">{slips && <PcTabs slips={slips} />}<div className="pc-panel m-auto w-96 p-10 text-center"><Lock size={40} className="mx-auto text-amber-300" /><p className="mt-4 font-serif text-xl font-black">4-3 점령 후 개방</p></div></div>;
     return (
       <Desk title="도전" hanja="挑戰" slips={slips} seal="討伐" scrollTitle="토벌전"
         scroll={<p className="text-xs font-bold">4-3 잠금</p>}>
         {locked}
       </Desk>
+    );
+  }
+
+  if (pc) {
+    return (
+      <PcVersus slips={slips} mine={mine} enemy={enemyProf} foe={themeLabel(floor.theme)} head={`${floor.floor}층`} sub={floor.boss ? '정예' : '천하 토벌전'}
+        action={<button type="button" className="btn-war disabled:opacity-50" disabled={mine.length === 0} onClick={() => startConquest()}><Swords size={20} /> 출진</button>}
+        aside={(
+          <>
+            <div className="pc-res"><Crown size={18} className="text-amber-300" /><i>최고</i><b className="tabular">{best}층</b></div>
+            {imprint > 0 && <div className="pc-res"><i>각인</i><b className="tabular">+{(imprint * 100).toFixed(1)}%</b></div>}
+          </>
+        )}>
+        <div className="grid grid-cols-3 gap-1.5 text-center">
+          {[['적 레벨', `${floor.level}`], ['승리 금화', floor.reward.gold.toLocaleString()], ['경험치', floor.reward.exp.toLocaleString()]].map(([k, v]) => (
+            <div key={k} className="rounded-md bg-stone-950/70 py-2"><div className="text-xs text-stone-400">{k}</div><b className="tabular text-lg">{v}</b></div>
+          ))}
+        </div>
+        <CounterFormationButton enemies={floor.enemies} unlocked={failFloor === floor.floor} lockedNote="이 층에서 1회 패배 후 개방" className="w-full" />
+        <p className="text-center text-xs text-stone-300">패배 시 금화 10% · 경험 30%</p>
+        <div className="space-y-1.5">
+          <div className="text-sm font-bold text-stone-300">다음 층</div>
+          {upcoming.map((u) => (
+            <div key={u.f} className={cn('flex justify-between rounded-md px-3 py-1.5 text-sm font-bold', u.boss || u.unified ? 'bg-red-950 text-red-300' : 'bg-stone-950/70')}>
+              <span>{u.f}층</span><span>{themeLabel(u.theme)}{u.boss && ' 👑'}</span>
+            </div>
+          ))}
+        </div>
+      </PcVersus>
     );
   }
 
@@ -340,6 +408,61 @@ function Conquest({ slips }: { slips?: Slip[] }) {
   );
 }
 
+/** PC 대결 화면: 왼쪽 아군, 가운데 전투력 비교와 출진, 오른쪽 적군 */
+function PcVersus({ slips, mine, enemy, foe, head, sub, action, aside, children }: {
+  slips?: Slip[]; mine: UnitProfile[]; enemy: UnitProfile[]; foe: string; head: string; sub: string; action: ReactNode; aside?: ReactNode; children?: ReactNode;
+}) {
+  const [edit, setEdit] = useState(false);
+  const a = sumPower(mine);
+  const b = sumPower(enemy);
+  const ratio = a / (b || 1);
+  const verdict = ratio >= 1.25 ? ['우세', 'text-emerald-300'] : ratio >= 0.95 ? ['접전', 'text-amber-300'] : ['열세', 'text-red-300'];
+  const troops = enemy.map((p) => p.troop);
+  return (
+    <div className="pc-page">
+      <div className="flex shrink-0 flex-wrap items-center gap-3">
+        {slips && <PcTabs slips={slips} />}
+        <div className="ml-auto flex gap-2">{aside}</div>
+      </div>
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_17rem_minmax(0,1fr)] gap-3 xl:grid-cols-[minmax(0,1fr)_22rem_minmax(0,1fr)]">
+        <PcPanel title="아군" aside={<Btn variant="ghost" size="sm" onClick={() => setEdit(true)}>편성 바꾸기</Btn>} bodyClass="space-y-2 p-2.5">
+          {mine.map((p, i) => <PcUnitRow key={i} p={p} enemyTroops={troops} />)}
+          {mine.length === 0 && <p className="py-10 text-center text-stone-300">편성 없음</p>}
+        </PcPanel>
+        <PcPanel bodyClass="space-y-3">
+          <div className="text-center">
+            <div className="text-sm font-bold tracking-widest text-stone-300">{sub}</div>
+            <div className="font-serif text-4xl font-black text-amber-200">{head}</div>
+          </div>
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center">
+            <div><div className="text-sm font-bold text-sky-300">아군</div><b className="tabular text-2xl font-black">{a.toLocaleString()}</b></div>
+            <span className="pc-vs">對</span>
+            <div><div className="text-sm font-bold text-red-300">적군</div><b className="tabular text-2xl font-black">{b.toLocaleString()}</b></div>
+          </div>
+          <div>
+            <div className="flex h-3.5 overflow-hidden rounded-full border border-[#8C6D46]">
+              <div className="bg-sky-500 transition-all" style={{ width: `${(a / (a + b || 1)) * 100}%` }} />
+              <div className="flex-1 bg-red-600" />
+            </div>
+            <div className={cn('mt-1 text-center font-serif text-xl font-black', verdict[1])}>{verdict[0]}</div>
+          </div>
+          {action}
+          {children}
+        </PcPanel>
+        <PcPanel title={foe} aside={<span className="text-sm font-bold text-red-300">적군</span>} bodyClass="space-y-2 p-2.5">
+          {enemy.map((p, i) => <PcUnitRow key={i} p={p} />)}
+        </PcPanel>
+      </div>
+      {edit && (
+        <Modal wide board onClose={() => setEdit(false)}>
+          <FormationEditor enemy={enemy} lead={<h3 className="mr-2 font-serif text-xl font-black">아군 편성</h3>} />
+          <Btn className="mx-auto mt-3 w-60 shrink-0" onClick={() => setEdit(false)}>완료</Btn>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
 /** 적군을 보면서 바로 고치는 편성 편집기 */
 function EditorSection({ enemy }: { enemy: UnitProfile[] }) {
   const land = useLandscape();
@@ -361,6 +484,7 @@ function Decree({ slips }: { slips?: Slip[] }) {
   const claimed = useGame((s) => s.decreeClaimWeek);
   const startDecree = useGame((s) => s.startDecree);
   const land = useLandscape();
+  const pc = usePc();
   const d = useMemo(() => decreeOfWeek(), []);
   const imprint = imprintBonus(best);
   const mine = useMemo(() => playerProfiles(formation, roster, gear, imprint), [formation, roster, gear, imprint]);
@@ -369,6 +493,23 @@ function Decree({ slips }: { slips?: Slip[] }) {
   const okTroop = decreeTroopOk(formation, d.constraint, (id) => GENERAL_MAP[id]?.troop ?? null);
   const ok = okUnits && okTroop && mine.length > 0;
   const done = claimed === d.week;
+
+  if (pc) {
+    return (
+      <PcVersus slips={slips} mine={mine} enemy={enemyProf} foe={themeLabel(d.theme)} head="주간 군령" sub={d.week}
+        action={<button type="button" className="btn-war disabled:opacity-50" disabled={!ok || done} onClick={() => startDecree()}><Swords size={20} /> {done ? '완료' : '출진'}</button>}>
+        <div className="rounded-md border border-amber-300/60 bg-amber-400/10 p-3 text-center"><div className="text-xs text-stone-300">제약</div><b className="text-lg text-amber-200">{d.constraint.label}</b></div>
+        <div className="grid grid-cols-2 gap-1.5 text-center">
+          {[['적 레벨', `${d.level}`], ['승리 금화', d.rewardGold.toLocaleString()]].map(([k, v]) => (
+            <div key={k} className="rounded-md bg-stone-950/70 py-2"><div className="text-xs text-stone-400">{k}</div><b className="tabular text-lg">{v}</b></div>
+          ))}
+        </div>
+        {!okUnits && <p className="text-center font-bold text-red-300">부대 수 초과</p>}
+        {!okTroop && <p className="text-center font-bold text-red-300">병과 제약 위반</p>}
+        {done && <p className="text-center font-bold text-emerald-300">보상 수령 완료</p>}
+      </PcVersus>
+    );
+  }
 
   const body = (
     <div className={land ? 'grid h-full min-h-0 grid-cols-[13.5rem_minmax(0,1fr)] gap-1.5 overflow-hidden' : 'space-y-4'}>

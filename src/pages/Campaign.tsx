@@ -6,7 +6,7 @@ import { CounterFormationButton } from '../components/CounterFormation';
 import { GearArt } from '../components/GearArt';
 import { DomainBar, DomainPanel, ThreatBanner } from '../components/DomainPanel';
 import { MarchList, SiegePanel, TacticPicker } from '../components/SiegePanel';
-import { cn, useLandscape } from '../components/ui';
+import { cn, useLandscape, usePc } from '../components/ui';
 import { GENERAL_MAP } from '../data/generals';
 import { GEAR_MAP, stageGearId } from '../data/gear';
 import { TROOP } from '../data/meta';
@@ -592,9 +592,10 @@ function RouteSection({
 }
 
 /** 성 노드 하나 (세로 지도 · 가로 지도 공용) */
-function Gate({ i, cleared, frontierId, frontierRef, filter, selected, powers, onSelect, style }: {
+function Gate({ i, cleared, frontierId, frontierRef, filter, selected, powers, onSelect, style, brief }: {
   i: number; cleared: Record<string, number>; frontierId: string; frontierRef: RefObject<HTMLButtonElement>;
   filter: GearFilter; selected: string; powers: Record<string, number>; onSelect: (id: string) => void; style: CSSProperties;
+  brief?: boolean;
 }) {
   const s = STAGES[i];
   const unlocked = isUnlocked(s.id, cleared);
@@ -627,7 +628,7 @@ function Gate({ i, cleared, frontierId, frontierRef, filter, selected, powers, o
       <span className="plaque">
         <span>
           <b>{s.title}</b>
-          <i>{s.id} · 전투력 {shortPower(powers[s.id] ?? 0)}</i>
+          <i>{s.id} · {brief ? '⚔' : '전투력 '}{shortPower(powers[s.id] ?? 0)}</i>
         </span>
       </span>
     </button>
@@ -670,13 +671,16 @@ const LAND_DECOR = (() => {
   return { mts, trees };
 })();
 
-function LandMap({ cleared, frontierId, filter, selected, powers, onSelect }: {
+function LandMap({ cleared, frontierId, filter, selected, powers, onSelect, pc }: {
   cleared: Record<string, number>; frontierId: string; filter: GearFilter; selected: string; powers: Record<string, number>;
   onSelect: (id: string) => void;
+  /** PC 전체 화면 지도: 오른쪽 군령 자리를 비우고 크게 그린다 */
+  pc?: boolean;
 }) {
   const noRef = useRef<HTMLButtonElement>(null);
+  const zoom = pc ? 1.7 : 1;
   return (
-    <div className="land-map absolute bottom-1 left-0 right-14 top-10">
+    <div className={cn('land-map absolute', pc ? 'pc-map bottom-10 left-0 right-[24.5rem] top-0' : 'bottom-1 left-0 right-14 top-10')}>
       <svg width="0" height="0" className="absolute" aria-hidden><MapDefs /></svg>
       {/* 강: 위에서부터 황하 · 장강 */}
       <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
@@ -690,13 +694,13 @@ function LandMap({ cleared, frontierId, filter, selected, powers, onSelect }: {
       </svg>
       {LAND_DECOR.mts.map((m, i) => (
         <svg key={`m${i}`} viewBox="-75 -135 150 150" className="pointer-events-none absolute -translate-x-1/2 -translate-y-full"
-          style={{ left: `${m.x}%`, top: `${m.y}%`, width: 150 * m.s, height: 150 * m.s }} aria-hidden>
+          style={{ left: `${m.x}%`, top: `${m.y}%`, width: 150 * m.s * zoom, height: 150 * m.s * zoom }} aria-hidden>
           <use href={`#${m.id}`} />
         </svg>
       ))}
       {LAND_DECOR.trees.map((t, i) => (
         <svg key={`t${i}`} viewBox="-9 -18 18 20" className="pointer-events-none absolute -translate-x-1/2 -translate-y-full"
-          style={{ left: `${t.x}%`, top: `${t.y}%`, width: 15, height: 17 }} aria-hidden>
+          style={{ left: `${t.x}%`, top: `${t.y}%`, width: 15 * zoom, height: 17 * zoom }} aria-hidden>
           <use href={`#${t.id}`} />
         </svg>
       ))}
@@ -720,7 +724,7 @@ function LandMap({ cleared, frontierId, filter, selected, powers, onSelect }: {
       ))}
       {STAGES.map((s, i) => (
         <Gate key={s.id} i={i} cleared={cleared} frontierId={frontierId} frontierRef={noRef} filter={filter}
-          selected={selected} powers={powers} onSelect={onSelect}
+          selected={selected} powers={powers} onSelect={onSelect} brief={pc}
           style={{ left: `${LAND_SPOTS[i].x}%`, top: `${LAND_SPOTS[i].y}%` }} />
       ))}
     </div>
@@ -806,6 +810,8 @@ export default function Campaign() {
   const [filter, setFilter] = useState<GearFilter>('all');
   const frontierRef = useRef<HTMLButtonElement>(null);
   const land = useLandscape();
+  const pc = usePc();
+  const [desk, setDesk] = useState<'war' | 'home'>('war');
   const frontier = STAGES.find((s) => isUnlocked(s.id, cleared) && !(cleared[s.id] > 0)) ?? STAGES[STAGES.length - 1];
   const firstOpen = frontier;
   const [selected, setSelectedState] = useState(
@@ -871,6 +877,71 @@ export default function Campaign() {
   const clearedCount = STAGES.filter((s) => cleared[s.id]).length;
   const dropId = stageGearId(stage.chapter, stageIndex(stage.id));
   const drop = dropId ? GEAR_MAP[dropId] : undefined;
+
+  const briefing = (
+      <Briefing
+        open={sheet}
+        onClose={() => setSheet(false)}
+        stageId={stage.id}
+        title={stage.title}
+        desc={stage.desc}
+        done={captured}
+        enemies={enemies}
+        mine={mine}
+        dropId={dropId}
+        dropName={drop?.name}
+        noSquads={squads.length === 0}
+        canFight={picks.size > 0 && gold >= TACTICS[tactic].cost}
+        fightLabel={fightLabel}
+        fought={(fought[stage.id] ?? 0) > 0}
+        stageEnemies={stage.enemies}
+        onFight={() => { setFocusStage(stage.id); startMarch(stage.id, [...picks], tactic); }}
+        onFormation={() => setView('formation')}
+        tabs={castles[stage.id] && (
+          <div className="mt-3 grid grid-cols-2 gap-1.5">
+            {([['war', '출정'], ['home', '내정']] as const).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={desk === id} onClick={() => setDesk(id)}
+                className="rounded-md bg-[#8a6230]/10 py-2 text-xs font-bold ring-1 ring-[#8a6230]/40">{label}</button>
+            ))}
+          </div>
+        )}
+        home={desk === 'home' && !!castles[stage.id]}
+      >
+        {castles[stage.id] && (!pc || desk === 'home') && <DomainPanel stageId={stage.id} castle={castles[stage.id]} now={now} gold={gold} squads={squads} />}
+        {!pc && <MarchList marches={marches} now={now} />}
+        {(!pc || desk === 'war' || !castles[stage.id]) && (
+          <>
+            <TacticPicker stageId={stage.id} stageIdx={stageIndex(stage.id)} now={now} gold={gold} tactic={tactic} onPick={setTactic} />
+            <SiegePanel squads={squads} garrison={garrison} picks={picks} onToggle={togglePick} />
+          </>
+        )}
+      </Briefing>
+  );
+
+  // PC: 24성 지도가 화면 전체, 오른쪽에 군령, 아래쪽에 드롭 필터 · 행군 · 군주 공격
+  if (pc) {
+    return (
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div className="war-map absolute inset-0" aria-hidden />
+        <div className="pc-table absolute inset-0" aria-hidden />
+        <LandMap pc cleared={cleared} frontierId={frontier.id} filter={filter} selected={selected} powers={powers} onSelect={setSelected} />
+        <div className="absolute bottom-4 left-4 right-[25.5rem] z-10 flex items-end justify-between gap-4">
+          <div className="flex shrink-0 gap-1.5">
+            {FILTERS.map(([id, han, label]) => (
+              <button key={id} type="button" onClick={() => setFilter(id)} aria-pressed={filter === id} data-on={filter === id} className="pc-chip">
+                {han} {label}
+              </button>
+            ))}
+          </div>
+          {marches.length > 0 && (
+            <div className="pc-panel w-72 px-3 pb-3"><MarchList marches={marches} now={now} /></div>
+          )}
+          <div className="w-72 empty:hidden"><ThreatBanner now={now} /></div>
+        </div>
+        {briefing}
+      </div>
+    );
+  }
 
   return (
     <div className={land ? 'relative h-full overflow-hidden'
@@ -953,30 +1024,7 @@ export default function Campaign() {
         </>
       )}
 
-      <Briefing
-        open={sheet}
-        onClose={() => setSheet(false)}
-        stageId={stage.id}
-        title={stage.title}
-        desc={stage.desc}
-        done={(cleared[stage.id] ?? 0) > 0}
-        enemies={enemies}
-        mine={mine}
-        dropId={dropId}
-        dropName={drop?.name}
-        noSquads={squads.length === 0}
-        canFight={picks.size > 0 && gold >= TACTICS[tactic].cost}
-        fightLabel={fightLabel}
-        fought={(fought[stage.id] ?? 0) > 0}
-        stageEnemies={stage.enemies}
-        onFight={() => { setFocusStage(stage.id); startMarch(stage.id, [...picks], tactic); }}
-        onFormation={() => setView('formation')}
-      >
-        {castles[stage.id] && <DomainPanel stageId={stage.id} castle={castles[stage.id]} now={now} gold={gold} squads={squads} />}
-        <MarchList marches={marches} now={now} />
-        <TacticPicker stageId={stage.id} stageIdx={stageIndex(stage.id)} now={now} gold={gold} tactic={tactic} onPick={setTactic} />
-        <SiegePanel squads={squads} garrison={garrison} picks={picks} onToggle={togglePick} />
-      </Briefing>
+      {briefing}
     </div>
   );
 }
@@ -1011,7 +1059,7 @@ function Roller() {
 
 /** 군령 두루마리: 모바일은 하단 시트, 넓은 화면은 지도 옆에 붙는다. */
 function Briefing({
-  open, onClose, stageId, title, desc, done, enemies, mine, dropId, dropName, noSquads, canFight, fightLabel, fought, stageEnemies, onFight, onFormation, children,
+  open, onClose, stageId, title, desc, done, enemies, mine, dropId, dropName, noSquads, canFight, fightLabel, fought, stageEnemies, onFight, onFormation, children, tabs, home,
 }: {
   open: boolean; onClose: () => void;
   stageId: string; title: string; desc: string; done: boolean;
@@ -1019,6 +1067,8 @@ function Briefing({
   dropId: string | null; dropName?: string; noSquads: boolean; canFight: boolean; fightLabel: string; fought: boolean;
   stageEnemies: EnemyUnit[];
   onFight: () => void; onFormation: () => void; children?: ReactNode;
+  /** PC에서만: 출정 · 내정 전환 단추와, 지금 내정을 보고 있는지 */
+  tabs?: ReactNode; home?: boolean;
 }) {
   const lead = enemies[0];
   const commander = stageEnemies[0]?.members[0];
@@ -1026,10 +1076,12 @@ function Briefing({
   const troop = mainTroop(enemies);
   const grade = gradeLabel(mine, enemies);
   const land = useLandscape();
+  const pc = usePc();
+  const war = !pc || !home;
   // 가로: 성을 누르면 오른쪽에 떠오르고 ✕로 닫는다 (오른쪽 메뉴 버튼 열은 피한다)
   if (land && !open) return null;
   return (
-    <div className={land ? cn('absolute bottom-2 top-12 z-10 flex min-h-0 w-80 flex-col',
+    <div className={pc ? 'absolute bottom-4 right-5 top-4 z-10 flex w-[23rem] flex-col' : land ? cn('absolute bottom-2 top-12 z-10 flex min-h-0 w-80 flex-col',
       // 오른쪽 절반(5장~)의 성을 눌렀을 땐 패널이 왼쪽에 떠서 눌린 성을 가리지 않는다
       Number(stageId.split('-')[0]) >= 5 ? 'left-[max(0.5rem,env(safe-area-inset-left))]' : 'right-[calc(3.75rem+env(safe-area-inset-right))]')
       : cn(!open && 'max-lg:hidden', "fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-h-[46dvh] w-[calc(100%-1.5rem)] max-w-lg flex-col lg:sticky lg:bottom-auto lg:top-20 lg:z-0 lg:mx-0 lg:max-h-[calc(100dvh-6rem)] lg:w-auto")}>
@@ -1044,7 +1096,7 @@ function Briefing({
               <p className="mt-0.5 text-[11px] opacity-70">{desc}</p>
             </div>
             <button type="button" aria-label="닫기" onClick={onClose}
-              className="-mr-2 -mt-1 ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1b1713]/10 ring-1 ring-[#8a6230]/40 lg:hidden land:flex!">
+              className="-mr-2 -mt-1 ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1b1713]/10 ring-1 ring-[#8a6230]/40 pc:hidden">
               <X size={18} />
             </button>
           </div>
@@ -1060,9 +1112,9 @@ function Briefing({
         </div>
 
         <div key={stageId} className="animate-slide-in min-h-0 flex-1 overflow-y-auto px-6 pb-3 land:px-4">
-          <div className="ornate-rule"><i /></div>
+          {pc ? tabs : <div className="ornate-rule"><i /></div>}
 
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5 text-xs">
+          {war && <div className={cn('flex shrink-0 flex-wrap items-center gap-1.5 text-xs', pc && 'mt-3')}>
             <span>적 주장 <b className="font-serif">{leadName ?? '—'}</b></span>
             {troop && <span className="seal">{TROOP[troop].seal}</span>}
             <span className="opacity-70">{troop ? TROOP[troop].label : ''} {enemies.length}부대</span>
@@ -1072,9 +1124,9 @@ function Briefing({
                   : 'bg-[#8a6230]/15 text-[#8A6230] ring-[#8a6230]/40')}>
               {grade}
             </span>
-          </div>
+          </div>}
 
-          {dropId && dropName && (
+          {war && dropId && dropName && (
             <div className="frame frame-sm mt-2.5 flex items-center gap-2.5 p-2">
               <Corners size={14} />
               <GearArt id={dropId} size="sm" />
@@ -1087,7 +1139,7 @@ function Briefing({
           )}
 
           {children}
-          <CounterFormationButton enemies={stageEnemies} unlocked={fought} lockedNote="첫 전투 후 개방" className="mt-2 w-full" />
+          {war && <CounterFormationButton enemies={stageEnemies} unlocked={fought} lockedNote="첫 전투 후 개방" className="mt-2 w-full" />}
         </div>
       </div>
       <Roller />
