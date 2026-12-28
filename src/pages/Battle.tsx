@@ -135,7 +135,7 @@ export default function BattlePage() {
           <img src={sceneUrl('scene-campaign.webp')} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-75" />
           <div className="pointer-events-none battle-veil absolute inset-0 bg-[#DCD0B8]/45" />
 
-          <div ref={fieldRef} className="relative flex h-full min-h-0 flex-col items-stretch justify-center gap-3 p-3 sm:gap-5 sm:p-4 lg:gap-8 land:justify-evenly land:gap-1 land:p-1">
+          <div ref={fieldRef} className="relative flex h-full min-h-0 flex-col items-stretch justify-center gap-3 p-3 sm:gap-5 sm:p-4 lg:gap-8 land:justify-evenly land:gap-1 land:p-1 max-sm:portrait:justify-evenly max-sm:portrait:gap-1 max-sm:portrait:p-2 max-sm:portrait:pb-20">
             {showCutin && (
               <SkillCutin key={ev.id} ev={ev} units={result.units} />
             )}
@@ -155,9 +155,9 @@ export default function BattlePage() {
 
             <SideRow side={0} units={result.units[0]} ev={ev} events={events} idx={idx} cinematic={speed === 1} speed={speed} label="아군" />
 
-            {/* 좌하단 미니 로그 티커 */}
+            {/* 좌하단 미니 로그 티커 (폰 세로는 위 pb-20이 자리를 비워 둔다) */}
             {!done && !land && (
-              <div className="pointer-events-none absolute bottom-2 left-2 z-20 pc:hidden w-[min(18rem,58%)] space-y-0.5 rounded-lg bg-[#EFE6D5]/90 px-2.5 py-1.5 text-xs leading-snug text-[#2C221E] backdrop-blur-sm">
+              <div data-ticker className="pointer-events-none absolute bottom-2 left-2 z-20 pc:hidden w-[min(18rem,58%)] space-y-0.5 rounded-lg bg-[#EFE6D5]/90 px-2.5 py-1.5 text-xs leading-snug text-[#2C221E] backdrop-blur-sm">
                 {ticker.map((e) => (
                   <div key={e.id} className="animate-slide-in truncate opacity-90">{briefLog(e)}</div>
                 ))}
@@ -321,7 +321,7 @@ function TroopBar({ value, max, speed, label }: { value: number; max: number; sp
   );
 }
 
-/** 부대 카드 위쪽 바깥에서 떠오르는 대미지 팝업 */
+/** 부대 카드 위쪽 바깥에서 떠오르는 대미지 팝업. 가운데 맞춤(-50%)은 float-dmg 애니메이션이 한다 */
 function FloatingDamage({
   amount, kind, matchup, emphasis,
 }: {
@@ -332,7 +332,7 @@ function FloatingDamage({
   return (
     <span
       className={cn(
-        'animate-float-dmg pointer-events-none absolute left-1/2 -top-8 z-20 flex -translate-x-1/2 flex-col items-center whitespace-nowrap text-center font-black tabular-nums',
+        'animate-float-dmg pointer-events-none absolute left-1/2 -top-8 z-20 flex flex-col items-center whitespace-nowrap text-center font-black tabular-nums max-sm:portrait:text-2xl',
         heal && 'float-dmg-heal text-2xl sm:text-3xl',
         !heal && adv && 'float-dmg-gold text-3xl sm:text-5xl',
         !heal && !adv && emphasis === 'chain' && 'float-dmg-gold text-3xl sm:text-4xl',
@@ -368,7 +368,8 @@ function SideRow({
   return (
     <div className="relative z-[2] shrink-0">
       <div className={cn('mb-1.5 text-center text-xs font-bold sm:text-sm land:mb-0.5 land:text-[11px] land:leading-[14px]', side === 0 ? 'text-sky-300' : 'text-red-300')}>{label}</div>
-      <div className="flex flex-wrap justify-center gap-2.5 sm:gap-3 land:gap-2">
+      {/* 폰 세로는 세 부대를 한 줄에 세운다. 두 줄이면 병력 숫자가 화면 밖으로 밀린다 */}
+      <div className="flex flex-wrap justify-center gap-2.5 sm:gap-3 land:gap-2 max-sm:portrait:flex-nowrap max-sm:portrait:gap-1.5">
         {units.map((u, i) => {
           const hp = ev.hp[side][i];
           const acting = ev.actor?.side === side && ev.actor.idx === i && (ev.kind === 'attack' || ev.kind === 'skill' || ev.kind === 'chain');
@@ -382,7 +383,7 @@ function SideRow({
             <div
               key={i}
               className={cn(
-                'relative w-[31%] min-w-[8.5rem] max-w-[15rem] overflow-visible rounded-2xl border-2 p-2.5 transition-all sm:min-w-[10rem] sm:max-w-[17rem] sm:p-3 pc:max-w-[25rem] land:min-w-[7.25rem] land:max-w-[12rem] land:rounded-xl land:px-2 land:py-1',
+                'relative w-[31%] min-w-[8.5rem] max-w-[15rem] overflow-visible rounded-2xl border-2 p-2.5 transition-all sm:min-w-[10rem] sm:max-w-[17rem] sm:p-3 pc:max-w-[25rem] land:min-w-[7.25rem] land:max-w-[12rem] land:rounded-xl land:px-2 land:py-1 max-sm:portrait:w-[calc((100%-0.75rem)/3)] max-sm:portrait:min-w-0 max-sm:portrait:rounded-xl max-sm:portrait:p-1.5',
                 side === 0 ? UNIT_TINT[i]?.card ?? 'border-sky-900/70 bg-sky-950/55' : 'border-red-900/70 bg-red-950/50',
                 acting && 'animate-pulse-ring border-amber-400/80',
                 casting && 'synergy-glow',
@@ -397,7 +398,7 @@ function SideRow({
                   hit?.kind === 'dmg' && 'animate-shake',
                 )}
               >
-                <div className="flex items-center justify-center gap-1.5 land:leading-5">
+                <div className="flex items-center justify-center gap-1.5 land:leading-5 max-sm:portrait:gap-1">
                   <span className="text-base sm:text-lg land:text-sm land:leading-5">{TROOP[u.troop].emoji}</span>
                   {side === 0 && <span className={cn('text-xs font-black sm:text-sm', UNIT_TINT[i]?.title)}>{i + 1}</span>}
                   <span className="truncate text-sm font-bold text-[#2C221E] sm:text-base land:text-sm land:leading-5">{u.name.replace(/ 부대$/, '')}</span>
@@ -410,17 +411,17 @@ function SideRow({
                   cinematic && announced.has(i) && !justRouted && 'translate-y-2.5 opacity-40',
                 )}>
                   {u.members.map((m, mi) => m ? (
-                    <div key={mi} className={cn('relative', pc && 'w-full')}>
+                    <div key={mi} className={cn('relative', pc ? 'w-full' : 'max-sm:portrait:w-full')}>
                       <GeneralToken
                         def={m.def}
                         rarity={shownRarity(m.def.rarity, m.promote)}
                         size={portrait}
-                        className={cn(acting && ev.caster === m.def.name && 'z-10 scale-125 transition-transform')}
+                        className={cn(!pc && 'max-sm:portrait:aspect-square max-sm:portrait:w-full max-sm:portrait:*:!h-full max-sm:portrait:*:!w-full', acting && ev.caster === m.def.name && 'z-10 scale-125 transition-transform')}
                       />
                       {cinematic && hit?.kind === 'dmg' && (
                         <span className={cn(
                           'animate-portrait-hit pointer-events-none absolute left-0 top-0 rounded-lg',
-                          pc ? 'h-full w-full' : land ? 'h-8 w-8 rounded-md' : 'h-10 w-10',
+                          pc ? 'h-full w-full' : land ? 'h-8 w-8 rounded-md' : 'h-10 w-10 max-sm:portrait:h-full max-sm:portrait:w-full',
                         )} />
                       )}
                     </div>
@@ -429,7 +430,7 @@ function SideRow({
                       key={mi}
                       className={cn(
                         'rounded-lg border border-dashed border-stone-700',
-                        pc ? 'aspect-square w-full' : land ? 'h-8 w-8 rounded-md' : 'h-10 w-10',
+                        pc ? 'aspect-square w-full' : land ? 'h-8 w-8 rounded-md' : 'h-10 w-10 max-sm:portrait:aspect-square max-sm:portrait:h-auto max-sm:portrait:w-full',
                       )}
                     />
                   ))}
@@ -437,7 +438,7 @@ function SideRow({
               </div>
               {/* 가로는 높이가 모자라 숫자를 막대 안에 넣는다 */}
               <TroopBar value={hp} max={u.hp} speed={speed} label={land ? `${hp.toLocaleString()} / ${u.hp.toLocaleString()}` : undefined} />
-              {!land && <div className="tabular mt-1 text-center text-xs font-semibold text-[#3D2E24] sm:text-sm">{hp.toLocaleString()} / {u.hp.toLocaleString()}</div>}
+              {!land && <div className="tabular mt-1 whitespace-nowrap text-center text-xs font-semibold text-[#3D2E24] sm:text-sm max-sm:portrait:text-[11px] max-sm:portrait:tracking-tight">{hp.toLocaleString()} / {u.hp.toLocaleString()}</div>}
               {(cinematic ? announced.has(i) || justRouted : routed) && (
                 <div className={cn('absolute inset-0 flex items-center justify-center', justRouted && 'animate-rout-pop')}>
                   <span className="seal px-1.5 py-2 font-serif text-sm tracking-widest">패퇴</span>
