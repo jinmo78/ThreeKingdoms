@@ -78,6 +78,7 @@ body,
   }
   .missive.is-open .sheet { height: 13.5rem; }
   .missive.is-solo .sheet { height: 16rem; }
+  .missive:not(.is-solo) { min-width: 4.25rem; }
   .scroll-sheet section > header { padding: 0.35rem 0.65rem; }
   .scroll-sheet section > div { padding: 0.5rem; }
 }
@@ -337,6 +338,13 @@ body {
   letter-spacing: -0.04em;
   animation: stamp-down 0.42s cubic-bezier(0.2, 1.4, 0.4, 1) 0.48s both;
 }
+/* ★이 오른 카드는 금빛으로 도드라지고, 이미 ★5인 카드는 인연패만 차분하게 */
+.missive .stamp-up, .missive .stamp-token { flex-direction: column; gap: 1px; line-height: 1; }
+.missive .stamp b { font-size: 0.86rem; }
+.missive .stamp i { font-size: 0.58rem; font-style: normal; }
+.missive .stamp-up { width: 2.5rem; height: 2.5rem; border-color: #fff3cf; background: linear-gradient(160deg, #f3cf7a, #c98f22); color: #3a2208; box-shadow: 0 0 10px rgba(217, 155, 38, 0.65); }
+.missive .stamp-token { border-color: rgba(138, 98, 48, 0.55); background: transparent; color: #6e4d20; }
+.missive-up.is-open .paper { box-shadow: inset 0 0 0 2px #d99b26; }
 @keyframes stamp-down {
   0% { transform: translateY(-16px) scale(1.45); opacity: 0; }
   70% { transform: translateY(1px) scale(0.92); opacity: 1; }
@@ -354,6 +362,17 @@ body {
   0% { transform: translate(0, 0); opacity: 0; }
   20% { opacity: 1; }
   100% { transform: translate(var(--dx), var(--dy)); opacity: 0; }
+}
+
+/* 아주 낮은 폰 가로: 칭호 · 전법 줄을 접어 도장까지 보이게 */
+@media (orientation: landscape) and (max-height: 340px) {
+  .missive.is-open:not(.is-solo) .sheet { height: 10.5rem; }
+  .missive:not(.is-solo) .sheet > .h-4 { display: none; }
+}
+/* 낮은 PC 창: 10연 두 줄과 단추가 한 화면에 들어오게 */
+@media (min-width: 1024px) and (min-height: 501px) and (max-height: 800px) {
+  .missive:not(.is-solo) .sheet { height: 13.5rem; }
+  .missive:not(.is-solo) .sheet > div { width: 5.5rem; }
 }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }

@@ -1,6 +1,6 @@
 // 장수록(도감) + 인연 목록
 import { BookOpen, Link2, Shield } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Desk, type Slip } from '../components/Desk';
 import { GearBag } from '../components/GearPanel';
 import { GeneralCard, GeneralDetail, GeneralToken, RarityBadge, StarChip } from '../components/General';
@@ -25,8 +25,11 @@ export default function Roster() {
   const roster = useGame((s) => s.roster);
   const tokens = useGame((s) => s.bondTokens);
   const [tab, setTab] = useState<'generals' | 'gear' | 'bonds'>('generals');
-  const [ownFilter, setOwnFilter] = useState<OwnFilter>('all');
-  const [rarity, setRarity] = useState<'all' | Rarity>('all');
+  // 등용 결과에서 넘어오면 ★ 부족 목록부터
+  const starFocus = useGame((s) => s.starFocus);
+  const [ownFilter, setOwnFilter] = useState<OwnFilter>(starFocus ? 'stars' : 'all');
+  const [rarity, setRarity] = useState<'all' | Rarity>(starFocus ?? 'all');
+  useEffect(() => { useGame.setState({ starFocus: null }); }, []);
   const [query, setQuery] = useState('');
   const [detail, setDetail] = useState<GeneralDef | null>(null);
   const [bondId, setBondId] = useState<string | null>(null);

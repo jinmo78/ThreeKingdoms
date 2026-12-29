@@ -19,3 +19,15 @@ export const tokensFor = (rarity: Rarity, stars: number) => TOKEN_GAIN[rarity] *
 export function backfillTokens(roster: Record<string, OwnedGeneral>, defs: Record<string, GeneralDef>): number {
   return Object.entries(roster).reduce((n, [id, o]) => n + (defs[id] ? TOKEN_GAIN[defs[id].rarity] * o.stars : 0), 0);
 }
+
+/** 다음에 인연패를 쓸 곳: ★이 덜 찬 가장 높은 등급과, 지금 올릴 수 있는 ★ 수. 0이면 need만큼 더 모아야 한다 */
+export interface StarGoal { rarity: Rarity; count: number; need: number }
+export function starGoal(roster: Record<string, OwnedGeneral>, defs: Record<string, GeneralDef>, tokens: number): StarGoal | null {
+  for (const rarity of ['SSR', 'SR', 'R'] as const) {
+    const missing = Object.entries(roster).reduce((n, [id, o]) => n + (defs[id]?.rarity === rarity ? MAX_STARS - o.stars : 0), 0);
+    if (missing <= 0) continue;
+    const count = Math.min(missing, Math.floor(tokens / STAR_COST[rarity]));
+    return { rarity, count, need: count ? 0 : STAR_COST[rarity] - tokens };
+  }
+  return null;
+}

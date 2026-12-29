@@ -1,5 +1,5 @@
 // 장수 등용(가챠) 화면 — 일일 무료 · 출석 · 금화 등용
-import { CalendarCheck, Coins, Flag, Gift } from 'lucide-react';
+import { CalendarCheck, ChevronRight, Coins, Flag, Gift } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Desk } from '../components/Desk';
@@ -7,7 +7,7 @@ import { GeneralDetail, GeneralToken } from '../components/General';
 import { sceneUrl } from '../components/PageHero';
 import { PcPanel } from '../components/PcShell';
 import { Btn, cn, Hint, Modal, Panel, useLandscape, usePc } from '../components/ui';
-import { RECRUITABLE } from '../data/generals';
+import { GENERAL_MAP, RECRUITABLE } from '../data/generals';
 import { FACTION, TROOP } from '../data/meta';
 import {
   ATTEND_REWARDS,
@@ -15,7 +15,7 @@ import {
   FREE_DAILY_PULLS,
   recruitCost,
 } from '../engine/attendance';
-import { STAR_COST, TOKEN_FULL_MULT, TOKEN_GAIN } from '../engine/bondTokens';
+import { STAR_COST, starGoal, TOKEN_FULL_MULT, TOKEN_GAIN } from '../engine/bondTokens';
 import { DUPLICATE_REFUND, PULL_COST, RATES } from '../engine/gacha';
 import { useGame, type RecruitResult } from '../store/gameStore';
 import type { GeneralDef, Rarity } from '../types';
@@ -33,6 +33,7 @@ export default function Recruit() {
   const totalPulls = useGame((s) => s.totalPulls);
   const freePulls = useGame((s) => s.freePulls);
   const tokens = useGame((s) => s.bondTokens);
+  const openStars = useGame((s) => s.openStars);
   const attendDay = useGame((s) => s.attendDay);
   const attendStreak = useGame((s) => s.attendStreak);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -90,6 +91,8 @@ export default function Recruit() {
   const allOpen = phase === 'reveal' && opened.length > 0 && opened.every(Boolean);
   const again = recruitCost(lastCount, freePulls);
   const ownedCount = RECRUITABLE.filter((g) => roster[g.id]).length;
+  const goal = starGoal(roster, GENERAL_MAP, tokens);
+  const raised = results.filter((r) => !r.isNew && !r.refund).length;
   const spentFree = results[0]?.freeUsed ?? 0;
   const spentGold = results[0]?.goldSpent ?? 0;
 
@@ -197,12 +200,13 @@ export default function Recruit() {
       {phase === 'reveal' && createPortal(
         <div data-overlay className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden bg-[#241B15]/94 land:overflow-hidden">
           <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col items-center justify-center px-3 py-4 land:h-full land:min-h-0 land:justify-center land:overflow-hidden land:py-2">
-            <div className="mb-3 flex w-full items-center justify-between gap-2">
-              <p className="min-w-0 text-xs text-[#E7DCC8]">
+            <div className="sticky top-0 z-10 mb-3 flex w-full items-center justify-between gap-3 bg-[#241B15]/95 py-1.5 land:mb-1 land:py-0">
+              <p className="min-w-0 break-keep text-xs text-[#E7DCC8]">
                 {spentFree > 0 && `무료 -${spentFree}`}
                 {spentFree > 0 && spentGold > 0 && ' · '}
                 {spentGold > 0 && `금화 -${spentGold}`}
                 {spentFree === 0 && spentGold === 0 && '무료'}
+                {allOpen && raised > 0 && <b className="text-[#FBE3A2]"> · ★ 상승 {raised}</b>}
                 {results.some((r) => r.refund) && ` · 중복 환급 +${results.reduce((n, r) => n + r.refund, 0)}`}
                 {results.some((r) => r.tokens) && ` · 🎴 인연패 +${results.reduce((n, r) => n + r.tokens, 0)}`}
               </p>
@@ -210,6 +214,18 @@ export default function Recruit() {
                 <button type="button" onClick={openAll}
                   className="min-h-11 shrink-0 rounded-lg border border-[#E2B866]/70 px-3 font-serif text-xs font-bold text-[#F5E6C8]">
                   모두 펼치기
+                </button>
+              )}
+              {allOpen && (
+                <button type="button" disabled={!goal} onClick={() => goal && openStars(goal.rarity)}
+                  className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-[#E2B866]/70 bg-[#3A2C22] px-3 py-1 text-left text-xs font-bold text-[#F5E6C8]">
+                  <span className="tabular whitespace-nowrap leading-tight">
+                    <span className="block">🎴 인연패 {tokens.toLocaleString()}</span>
+                    <span className={cn('block', goal?.count ? 'text-[#FBE3A2]' : 'opacity-75')}>
+                      {!goal ? '모두 ★5' : goal.count ? `${goal.rarity} ★ ${goal.count}개 올리기` : `${goal.rarity} ★까지 ${goal.need}`}
+                    </span>
+                  </span>
+                  {goal && <ChevronRight size={16} />}
                 </button>
               )}
             </div>
@@ -340,7 +356,8 @@ function Missive({
   const { def } = result;
   const faction = FACTION[def.faction];
   const grand = def.rarity === 'SSR';
-  const note = result.isNew ? '' : `${result.refund ? `금+${result.refund}` : `★${result.stars}`} 🎴+${result.tokens}`;
+  const raised = !result.isNew && !result.refund;
+  const note = result.isNew ? '' : raised ? `🎴 +${result.tokens}` : `금 +${result.refund}`;
   return (
     <button
       type="button"
@@ -350,6 +367,7 @@ function Missive({
         solo && 'is-solo',
         grand ? 'missive-ssr' : def.rarity === 'SR' ? 'missive-sr' : 'missive-r',
         open && 'is-open',
+        raised && 'missive-up',
         instant && 'is-instant',
       )}
     >
@@ -366,8 +384,10 @@ function Missive({
             <span className="block h-4 truncate text-center text-[10px] text-[#6b6258]">{def.title}</span>
             <span className="block h-4 truncate text-center font-serif text-[11px] font-bold">【{def.skill.name}】</span>
             <span className="mt-auto flex h-9 items-end justify-between gap-1 land:h-auto land:flex-col land:items-center">
-              <span className="truncate text-[10px] font-bold text-[#8A6230] land:max-w-full land:text-[9px]">{note}</span>
-              {open && <span className="stamp">{result.isNew ? '신규' : '중복'}</span>}
+              <span className="truncate text-[10px] font-bold text-[#8A6230] land:max-w-full">{note}</span>
+              {open && (result.isNew ? <span className="stamp">신규</span>
+                : raised ? <span className="stamp stamp-up"><b>★{result.stars}</b><i>상승</i></span>
+                  : <span className="stamp stamp-token"><i>인연패</i><b>+{result.tokens}</b></span>)}
             </span>
           </span>
         </span>

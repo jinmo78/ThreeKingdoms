@@ -3,7 +3,7 @@ import { decideSync, progressSignature } from '../cloud/reconcile';
 import { GENERAL_MAP, RECRUITABLE } from '../data/generals';
 import { useGame } from '../store/gameStore';
 import { freshSave, migrateSave, sanitizeSave } from '../store/saveData';
-import { STAR_COST, tokensFor } from './bondTokens';
+import { STAR_COST, starGoal, tokensFor } from './bondTokens';
 
 const own = (stars: number, promote = 0) => ({ level: 1, exp: 0, stars, promote });
 const all = (stars: number) => Object.fromEntries(RECRUITABLE.map((g) => [g.id, own(stars)]));
@@ -75,6 +75,15 @@ describe('인연패', () => {
     // v17에서 저장해 둔 기준에는 인연패 항목이 없다
     expect(progressSignature(local)).not.toContain('bondTokens');
     expect(decideSync(local, { save: remote, updatedAt: 2 }, { uid: 'u', updatedAt: 1, signature: progressSignature(base) })).toBe('download');
+  });
+
+  it('다음에 쓸 곳은 ★이 덜 찬 가장 높은 등급이고, 남은 ★보다 많이 세지 않는다', () => {
+    const [ssr, sr] = [byRarity('SSR'), byRarity('SR')];
+    const goal = (roster: Record<string, ReturnType<typeof own>>, n: number) => starGoal(roster, GENERAL_MAP, n);
+    expect(goal({ [ssr]: own(3), [sr]: own(0) }, 59)).toEqual({ rarity: 'SSR', count: 0, need: 1 });
+    expect(goal({ [ssr]: own(3), [sr]: own(0) }, 600)).toEqual({ rarity: 'SSR', count: 2, need: 0 });
+    expect(goal({ [ssr]: own(5), [sr]: own(0) }, 45)).toEqual({ rarity: 'SR', count: 2, need: 0 });
+    expect(goal({ [ssr]: own(5) }, 999)).toBeNull();
   });
 
   it('★5 중복만 두 배다', () => {

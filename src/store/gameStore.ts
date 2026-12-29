@@ -35,7 +35,7 @@ import {
 import { decreeFormationOk, decreeOfWeek, decreeTroopOk } from '../engine/decree';
 
 export { emptyUnit, enemyProfiles, playerProfiles, unitProfile } from '../engine/profiles';
-import type { EnemyUnit, GeneralDef, OwnedGeneral, Slot, Unit } from '../types';
+import type { EnemyUnit, GeneralDef, OwnedGeneral, Rarity, Slot, Unit } from '../types';
 import { GENERAL_MAP } from '../data/generals';
 import { SLOTS } from '../types';
 import { freshSave, migrateSave, pickSave, sanitizeFormation, sanitizeSave, SAVE_VERSION, type SaveData } from './saveData';
@@ -161,6 +161,9 @@ interface GameState extends SaveData {
   deletePreset: (id: string) => void;
   /** 편성 화면 상성 힌트의 상대 — 스테이지 id | 'conquest' | 'practice' (저장 안 함) */
   focusStage: string | null;
+  /** 장수록을 열 때 이 등급의 ★ 부족 목록부터 보인다 (한 번 쓰고 지운다) */
+  starFocus: Rarity | null;
+  openStars: (rarity: Rarity) => void;
   setFocusStage: (id: string) => void;
   /** 출정: 도착 시각이 되면 전투가 풀린다. picks는 편성 번호(0~2), 없으면 출정 가능한 부대 전부 */
   /** tactic: 수공·화공·기습 (금화가 든다) */
@@ -637,6 +640,8 @@ export const useGame = create<GameState>()(
       },
       deletePreset: (id) => set({ presets: get().presets.filter((p) => p.id !== id) }),
       focusStage: null,
+      starFocus: null,
+      openStars: (rarity) => set({ starFocus: rarity, view: 'roster' }),
       setFocusStage: (focusStage) => set({ focusStage }),
 
       startMarch: (stageId, picks, tactic = 'none') => {
