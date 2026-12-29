@@ -75,8 +75,8 @@ export interface BattleReward {
   gear?: { name: string; isNew: boolean; copy?: boolean };
 }
 
-/** stage: 원정 · practice: 모의전(보상 없음) · conquest: 천하 토벌전 */
-export type BattleMode = 'stage' | 'practice' | 'conquest';
+/** stage: 원정 · practice: 모의전(보상 없음) · conquest: 천하 토벌전 · journey: 천하 유람(기록은 journeyStore) */
+export type BattleMode = 'stage' | 'practice' | 'conquest' | 'journey';
 
 export interface ActiveBattle {
   mode: BattleMode;
@@ -93,6 +93,8 @@ export interface ActiveBattle {
    * 저장하지 않으므로 도중에 새로고침하면 그 전투는 없던 일이 된다.
    */
   live?: { mine: UnitProfile[]; foes: UnitProfile[]; seed: number; orders: BattleOrder[]; formation: Unit[]; settled: boolean };
+  /** 유람: 전투 뒤 남은 병력 비율 */
+  journeyHp?: number;
   /** 원정: 공성 결과 — 점령 여부와 남은 수비대 */
   siege?: { captured: boolean; left: number; total: number };
 }
@@ -181,6 +183,8 @@ interface GameState extends SaveData {
   settleConquest: () => void;
   /** 주의 군령 (제약 편성). 이미 받으면 null */
   startDecree: () => boolean;
+  /** 이미 계산된 전투를 재생만 한다 (유람) */
+  showBattle: (battle: ActiveBattle) => void;
   closeBattle: () => void;
   threats: LordThreat[];
   lastThreatAt: number;
@@ -812,6 +816,8 @@ export const useGame = create<GameState>()(
         });
         return true;
       },
+
+      showBattle: (battle) => set({ battle, view: 'battle', focusStage: battle.mode }),
 
       closeBattle: () => {
         const mode = get().battle?.mode;

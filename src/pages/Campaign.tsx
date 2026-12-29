@@ -1005,8 +1005,8 @@ export default function Campaign() {
             <DomainBar castles={castles} now={now} compact />
             <ThreatBanner now={now} />
           </div>
-          {/* 좌하단: 장비 드롭 필터 */}
-          <div className="absolute bottom-3 left-[max(0.5rem,env(safe-area-inset-left))] z-20 flex gap-1">
+          {/* 좌하단: 장비 드롭 필터 (다른 메뉴 화면 z-10보다 아래) */}
+          <div className="absolute bottom-3 left-[max(0.5rem,env(safe-area-inset-left))] z-[9] flex gap-1">
             {FILTERS.map(([id, han, label]) => (
               <button key={id} type="button" onClick={() => setFilter(id)} aria-pressed={filter === id}
                 className={cn('rounded-md border px-2 py-1 text-[11px] font-bold shadow-lg',

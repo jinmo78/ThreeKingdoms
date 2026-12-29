@@ -1,7 +1,8 @@
 ﻿// 도전 — 천하 토벌전(끝없는 도전) · 모의전(연습 전투)
-import { BarChart3, Coins, Crown, Dices, Eye, Lock, Mountain, Swords, Target } from 'lucide-react';
+import { BarChart3, Coins, Compass, Crown, Dices, Eye, Lock, Mountain, Swords, Target } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { CounterFormationButton } from '../components/CounterFormation';
+import { Journey } from '../components/Journey';
 import { EnemyLineup } from '../components/EnemyLineup';
 import { FormationEditor } from '../components/FormationEditor';
 import { Desk, type Slip } from '../components/Desk';
@@ -30,10 +31,11 @@ const DIFFS: { value: PracticeDifficulty; label: string }[] = [
 const MEASURE_SEEDS = Array.from({ length: 100 }, (_, i) => 31 + i * 7919);
 
 export default function Challenge() {
-  const [tab, setTab] = useState<'practice' | 'conquest' | 'decree'>('conquest');
+  const [tab, setTab] = useState<'journey' | 'practice' | 'conquest' | 'decree'>(() => (useGame.getState().focusStage === 'conquest' ? 'conquest' : useGame.getState().focusStage === 'practice' ? 'practice' : 'journey'));
   const conquestOpen = useGame((s) => (s.cleared['4-3'] ?? 0) > 0);
   const land = useLandscape();
   const slips: Slip[] = [
+    { id: 'journey', han: '遊', label: '유람', on: tab === 'journey', onClick: () => setTab('journey') },
     { id: 'conquest', han: '討', label: '토벌', on: tab === 'conquest', onClick: () => setTab('conquest') },
     { id: 'decree', han: '令', label: '군령', on: tab === 'decree', onClick: () => setTab('decree') },
     { id: 'practice', han: '模', label: '모의', on: tab === 'practice', onClick: () => setTab('practice') },
@@ -43,6 +45,7 @@ export default function Challenge() {
     return (
       <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-hidden">
         <div className="flex shrink-0 gap-1 self-start rounded-xl bg-stone-950/80 p-1">
+          <TabBtn active={tab === 'journey'} onClick={() => setTab('journey')}><Compass size={14} /> 유람</TabBtn>
           <TabBtn active={tab === 'conquest'} onClick={() => setTab('conquest')}>
             {conquestOpen ? <Mountain size={14} /> : <Lock size={13} />} 토벌
           </TabBtn>
@@ -50,12 +53,13 @@ export default function Challenge() {
           <TabBtn active={tab === 'practice'} onClick={() => setTab('practice')}><Target size={14} /> 모의</TabBtn>
         </div>
         <div className="min-h-0 flex-1">
-          {tab === 'practice' ? <Practice /> : tab === 'decree' ? <Decree /> : <Conquest />}
+          {tab === 'journey' ? <Journey /> : tab === 'practice' ? <Practice /> : tab === 'decree' ? <Decree /> : <Conquest />}
         </div>
       </div>
     );
   }
 
+  if (tab === 'journey') return <Journey slips={slips} />;
   return tab === 'practice' ? <Practice slips={slips} /> : tab === 'decree' ? <Decree slips={slips} /> : <Conquest slips={slips} />;
 }
 

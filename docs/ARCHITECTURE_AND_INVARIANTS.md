@@ -103,6 +103,8 @@ UI가 엔진을 import해서 **호출**하는 것은 정상이다. 도전 탭의
 
 ---
 
+> 천하 유람은 `oath-banner-journey`에 따로 저장한다(`journeyStore`). `SAVE_VERSION`·클라우드·`pickSave`와 무관하고, 읽을 때 `validRun`을 통과하지 못하면 새 판으로 시작한다.
+
 ## 4. 절대 불변 조건
 
 1. **시드가 같으면 전투가 같다.** `simulateBattle`은 프로필, 시드, 시작 병력 비율, 게이지 보너스, `mulberry32` 호출 순서만으로 결정된다. 시각·`Math.random`·DOM을 전투 루프에 넣지 않는다. 이벤트 중간에 난수를 추가하면 그 뒤의 명중·연쇄·표적이 전부 달라진다.

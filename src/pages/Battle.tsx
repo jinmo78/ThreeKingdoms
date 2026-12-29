@@ -11,7 +11,7 @@ import { TROOP, UNIT_TINT } from '../data/meta';
 import { nextStage } from '../data/stages';
 import type { BattleEvent, OrderKind, Side } from '../engine/battle';
 import { shownRarity, type UnitProfile } from '../engine/unit';
-import { useGame, type BattleReward } from '../store/gameStore';
+import { useGame, type BattleMode, type BattleReward } from '../store/gameStore';
 import type { GeneralDef } from '../types';
 
 const DELAY: Record<BattleEvent['kind'], number> = {
@@ -30,7 +30,8 @@ export default function BattlePage() {
   const pc = usePc();
   const land = useLandscape();
   const [idx, setIdx] = useState(0);
-  const [speed, setSpeed] = useState(1);
+  // 유람은 판이 짧아야 하므로 2배속으로 시작
+  const [speed, setSpeed] = useState(battle?.mode === 'journey' ? 2 : 1);
   const [rawLog, setRawLog] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   /** 대상을 고르는 중인 군령 · 넘긴 예고의 기록 번호 */
@@ -234,7 +235,8 @@ export default function BattlePage() {
               </div>
             )}
 
-            {done && (!live || live.settled) && (
+            {done && mode === 'journey' && <JourneyEnd win={result.win} hp={battle.journeyHp ?? 0} onNext={closeBattle} />}
+            {done && mode !== 'journey' && (!live || live.settled) && (
               <ResultOverlay
                 win={result.win}
                 reward={reward}
@@ -469,7 +471,8 @@ function SideRow({
             <div
               key={i}
               className={cn(
-                'relative w-[31%] min-w-[8.5rem] max-w-[15rem] overflow-visible rounded-2xl border-2 p-2.5 transition-all sm:min-w-[10rem] sm:max-w-[17rem] sm:p-3 pc:max-w-[25rem] land:min-w-[7.25rem] land:max-w-[12rem] land:rounded-xl land:px-2 land:py-1 max-sm:portrait:w-[calc((100%-0.75rem)/3)] max-sm:portrait:min-w-0 max-sm:portrait:rounded-xl max-sm:portrait:p-1.5',
+                'relative w-[31%] min-w-[8.5rem] max-w-[15rem] overflow-visible rounded-2xl border-2 p-2.5 transition-all sm:min-w-[10rem] sm:max-w-[17rem] sm:p-3 pc:max-w-[25rem] land:min-w-[7.25rem] land:max-w-[12rem] land:rounded-xl land:px-2 land:py-1 max-sm:portrait:min-w-0 max-sm:portrait:rounded-xl max-sm:portrait:p-1.5',
+                units.length === 1 ? 'max-sm:portrait:w-[48%]' : 'max-sm:portrait:w-[calc((100%-0.75rem)/3)]',
                 side === 0 ? UNIT_TINT[i]?.card ?? 'border-sky-900/70 bg-sky-950/55' : 'border-red-900/70 bg-red-950/50',
                 acting && 'animate-pulse-ring border-amber-400/80',
                 casting && 'synergy-glow',
@@ -564,13 +567,26 @@ function SideRow({
   );
 }
 
+/** 유람 전투의 끝: 남은 병력만 보여 주고 바로 다음 선택으로 */
+function JourneyEnd({ win, hp, onNext }: { win: boolean; hp: number; onNext: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+      <div className="animate-pop-in w-full max-w-xs rounded-2xl border border-stone-700 bg-stone-900 p-5 text-center">
+        <div className={cn('font-serif text-3xl font-black', win ? 'text-amber-200' : 'text-stone-300')}>{win ? '승리' : '여정의 끝'}</div>
+        {win && <div className="mt-2 text-sm font-bold text-stone-300">추스른 병력 {Math.round(hp * 100)}%</div>}
+        <Btn size="lg" className="mt-4 w-full" onClick={onNext}>{win ? '전리품' : '돌아보기'} <ChevronRight size={16} /></Btn>
+      </div>
+    </div>
+  );
+}
+
 function ResultOverlay({
   win, reward, siege, mode, maxChain, chains, onRetry, onNext, nextTitle, onFormation, onCampaign, backLabel,
 }: {
   win: boolean;
   reward: BattleReward | null;
   siege?: { captured: boolean; left: number; total: number };
-  mode: 'stage' | 'practice' | 'conquest';
+  mode: BattleMode;
   maxChain: number; chains: number;
   onRetry: () => void; onNext?: () => void; nextTitle?: string; onFormation: () => void; onCampaign: () => void; backLabel: string;
 }) {
