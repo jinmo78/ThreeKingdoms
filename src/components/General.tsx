@@ -352,6 +352,9 @@ export function GeneralDetail({ def, owned, onClose }: { def: GeneralDef; owned?
               <span className="tabular whitespace-nowrap text-xs">🎴 인연패 {tokens.toLocaleString()} / {starCost}</span>
             </button>
           )}
+          {owned.stars >= MAX_STARS && (
+            <div className="mt-2 flex min-h-11 items-center justify-center rounded-lg border border-[#E2B866]/60 text-sm font-black text-amber-300">★5 완성</div>
+          )}
         </div>
       )}
 

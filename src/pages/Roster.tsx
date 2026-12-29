@@ -1,6 +1,6 @@
 // 장수록(도감) + 인연 목록
 import { BookOpen, Link2, Shield } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Desk, type Slip } from '../components/Desk';
 import { GearBag } from '../components/GearPanel';
 import { GeneralCard, GeneralDetail, GeneralToken, RarityBadge, StarChip } from '../components/General';
@@ -18,8 +18,8 @@ import type { Faction, GeneralDef, OwnedGeneral, Rarity } from '../types';
 
 type OwnFilter = 'all' | 'owned' | 'missing' | 'stars';
 const OWN_FILTERS: [OwnFilter, string][] = [['all', '전체'], ['owned', '등용'], ['missing', '미등용'], ['stars', '★ 부족']];
-const passOwn = (f: OwnFilter, o?: OwnedGeneral) =>
-  f === 'all' || (f === 'missing' ? !o : f === 'owned' ? !!o : !!o && o.stars < MAX_STARS);
+const lacking = (roster: Record<string, OwnedGeneral>) =>
+  new Set(Object.keys(roster).filter((id) => roster[id].stars < MAX_STARS));
 
 export default function Roster() {
   const roster = useGame((s) => s.roster);
@@ -27,7 +27,15 @@ export default function Roster() {
   const [tab, setTab] = useState<'generals' | 'gear' | 'bonds'>('generals');
   // 등용 결과에서 넘어오면 ★ 부족 목록부터
   const starFocus = useGame((s) => s.starFocus);
-  const [ownFilter, setOwnFilter] = useState<OwnFilter>(starFocus ? 'stars' : 'all');
+  const [ownFilter, setOwnFilterState] = useState<OwnFilter>(starFocus ? 'stars' : 'all');
+  // ★ 부족 목록은 필터를 누른 때의 명단이다. 보면서 ★5로 올린 장수가 눈앞에서 사라지지 않게 한다
+  const [lackIds, setLackIds] = useState(() => lacking(roster));
+  const setOwnFilter = (f: OwnFilter) => {
+    if (f === 'stars') setLackIds(lacking(roster));
+    setOwnFilterState(f);
+  };
+  const passOwn = (id: string) =>
+    ownFilter === 'all' || (ownFilter === 'missing' ? !roster[id] : ownFilter === 'owned' ? !!roster[id] : !!roster[id] && lackIds.has(id));
   const [rarity, setRarity] = useState<'all' | Rarity>(starFocus ?? 'all');
   useEffect(() => { useGame.setState({ starFocus: null }); }, []);
   const [query, setQuery] = useState('');
@@ -45,15 +53,24 @@ export default function Roster() {
     { id: 'bonds', han: '緣', label: '인연', on: tab === 'bonds', onClick: () => setTab('bonds') },
   ];
 
+  const pcList = () => RECRUITABLE.filter((g) => {
+    if (fac !== 'all' && g.faction !== fac) return false;
+    if (!passOwn(g.id)) return false;
+    if (rarity !== 'all' && shownRarity(g.rarity, roster[g.id]?.promote) !== rarity) return false;
+    return !query.trim() || g.name.includes(query.trim());
+  }).sort((a, b) => FACTIONS.indexOf(a.faction) - FACTIONS.indexOf(b.faction));
+  // 직접 고르기 전에 보여 줄 장수. 필터가 바뀔 때만 다시 고른다 — ★·품계를 올렸다고 다음 장수로 넘어가면
+  // 같은 자리의 단추를 이어 누르다 엉뚱한 장수에게 쓰게 된다
+  const firstShown = useMemo(() => {
+    const l = pcList();
+    return l.find((g) => roster[g.id]) ?? l[0] ?? null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fac, ownFilter, rarity, query, lackIds]);
+
   // PC: 왼쪽 카드 목록, 오른쪽에 고른 장수의 전신과 능력치를 늘 펼쳐 둔다
   if (pc) {
-    const list = RECRUITABLE.filter((g) => {
-      if (fac !== 'all' && g.faction !== fac) return false;
-      if (!passOwn(ownFilter, roster[g.id])) return false;
-      if (rarity !== 'all' && shownRarity(g.rarity, roster[g.id]?.promote) !== rarity) return false;
-      return !query.trim() || g.name.includes(query.trim());
-    }).sort((a, b) => FACTIONS.indexOf(a.faction) - FACTIONS.indexOf(b.faction));
-    const shown = detail ?? list.find((g) => roster[g.id]) ?? list[0] ?? null;
+    const list = pcList();
+    const shown = detail ?? firstShown;
     const full = shown && portraitFullImageUrl(shown.id);
     return (
       <div className="pc-page">
@@ -149,7 +166,7 @@ export default function Roster() {
             <div className="grid auto-cols-[4.25rem] grid-flow-col grid-rows-2 gap-1.5 overflow-x-auto pb-1">
               {RECRUITABLE.filter((g) => {
                 if (fac !== 'all' && g.faction !== fac) return false;
-                if (!passOwn(ownFilter, roster[g.id])) return false;
+                if (!passOwn(g.id)) return false;
                 if (rarity !== 'all' && g.rarity !== rarity) return false;
                 return !query.trim() || g.name.includes(query.trim());
               }).sort((a, b) => FACTIONS.indexOf(a.faction) - FACTIONS.indexOf(b.faction)).map((g) => {
@@ -172,7 +189,7 @@ export default function Roster() {
             const all = RECRUITABLE.filter((g) => g.faction === f);
             const needle = query.trim();
             const list = all.filter((g) => {
-              if (!passOwn(ownFilter, roster[g.id])) return false;
+              if (!passOwn(g.id)) return false;
               if (rarity !== 'all' && g.rarity !== rarity) return false;
               return !needle || g.name.includes(needle);
             });
@@ -206,7 +223,7 @@ export default function Roster() {
             );
           })}
           {!land && !RECRUITABLE.some((g) => {
-            if (!passOwn(ownFilter, roster[g.id])) return false;
+            if (!passOwn(g.id)) return false;
             if (rarity !== 'all' && g.rarity !== rarity) return false;
             return !query.trim() || g.name.includes(query.trim());
           }) && <p className="text-center text-xs text-stone-500">해당 없음</p>}
