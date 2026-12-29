@@ -28,7 +28,7 @@ import {
 } from '../engine/siege';
 import { expToNext, maxLevel, MAX_STARS, PROMOTE_COST, promoteTarget, shownRarity, type UnitProfile } from '../engine/unit';
 import {
-  appendThreatReport, applyThreatResult, ensureThreats, lordArmy, lordById,
+  appendThreatReport, applyThreatResult, ensureThreats, fieldDefenders, lordArmy, lordById,
   type LordThreat, type ThreatReport,
 } from '../engine/lords';
 import { decreeFormationOk, decreeOfWeek, decreeTroopOk } from '../engine/decree';
@@ -75,8 +75,8 @@ export interface BattleReward {
   gear?: { name: string; isNew: boolean; copy?: boolean };
 }
 
-/** stage: 원정 · practice: 모의전(보상 없음) · conquest: 천하 토벌전 · journey: 천하 유람(기록은 journeyStore) */
-export type BattleMode = 'stage' | 'practice' | 'conquest' | 'journey';
+/** stage: 원정 · practice: 모의전(보상 없음) · conquest: 천하 토벌전 · journey: 천하 유람(기록은 journeyStore) · defense: 군주 공격을 막는 방어전 */
+export type BattleMode = 'stage' | 'practice' | 'conquest' | 'journey' | 'defense';
 
 export interface ActiveBattle {
   mode: BattleMode;
@@ -97,6 +97,8 @@ export interface ActiveBattle {
   journeyHp?: number;
   /** 원정: 공성 결과 — 점령 여부와 남은 수비대 */
   siege?: { captured: boolean; left: number; total: number };
+  /** 방어전: 성 레벨 변화 */
+  defense?: { before: number; after: number };
 }
 
 export type PracticeDifficulty = -3 | 0 | 3 | 6;
@@ -170,7 +172,7 @@ interface GameState extends SaveData {
   /** 8-3 이후 군주 위협만 갱신(도착해도 전투창을 열지 않음) */
   tickThreats: () => boolean;
   /** 도착한 위협을 수락해 전투 화면으로 본다 */
-  acceptThreat: (id: string) => boolean;
+  acceptThreat: (id: string, picks?: number[]) => boolean;
   /** 도착한 위협을 자동 처리하고 전보만 남긴다 */
   autoResolveThreat: (id: string) => boolean;
   /** 모의전 관전 (보상 없음) */
@@ -316,8 +318,22 @@ function siegeBattle(s: GameState, march: March, now: number): Partial<GameState
   };
 }
 
-/** 도착한 군주 공성 1건을 계산. watch면 전투 화면, 아니면 전보만 */
-function settleThreat(s: GameState, id: string, watch: boolean): Partial<GameState> | null {
+/** 지도에서 시작한 전투는 끝나면 지도로 돌아간다 */
+const fromMap = (mode?: BattleMode) => !mode || mode === 'stage' || mode === 'defense';
+
+/** 행군 · 수비로 자리를 비운 주장 */
+function busyCommanders(s: Pick<GameState, 'marches' | 'castles'>) {
+  return new Set([
+    ...(s.marches ?? []).flatMap((m) => m.units.map((u) => u.commander)),
+    ...Object.values(s.castles ?? {}).map((c) => c.garrison?.commander),
+  ]);
+}
+
+/**
+ * 도착한 군주 공성 1건을 계산. watch면 전투 화면, 아니면 전보만.
+ * picks: 수비 부대와 함께 나갈 편성 번호 (없으면 나갈 수 있는 부대). 막을 부대가 없으면 watch는 null, 아니면 그대로 진다.
+ */
+function settleThreat(s: GameState, id: string, watch: boolean, picks?: number[]): Partial<GameState> | null {
   if (s.battle) return null;
   const now = Date.now();
   const due = (s.threats ?? []).find((t) => t.id === id && t.eta <= now);
@@ -327,19 +343,23 @@ function settleThreat(s: GameState, id: string, watch: boolean): Partial<GameSta
   const imprint = imprintBonus(s.conquestBest);
   const enemies = lordArmy(due);
   const enemyProf = enemyUnitsToProfiles(enemies);
-  let win = false;
-  let result: BattleResult;
-  if (castle?.garrison) {
-    const mine = unitProfile(castle.garrison, s.roster, s.gear, imprint);
-    if (mine) {
-      result = simulateBattle([mine], enemyProf, randomSeed());
-      win = result.win;
-    } else {
-      result = { ...simulateBattle(enemyProf.slice(0, 1), enemyProf, randomSeed()), win: false };
-    }
-  } else {
-    result = { ...simulateBattle(enemyProf.slice(0, 1), enemyProf, randomSeed()), win: false };
-  }
+  const guard = castle?.garrison ? unitProfile(castle.garrison, s.roster, s.gear, imprint) : null;
+  // 편성 부대는 직접 싸울 때만 나가고, 원정처럼 다친 채로 싸우고 다친다. 수비 부대는 늘 온전하다
+  const busy = busyCommanders(s);
+  const ready = s.formation
+    .map((unit, idx) => ({ idx, unit, p: unitProfile(unit, s.roster, s.gear, imprint), r: unit.commander ? ratioOf(s.wounds, squadKey(unit.commander), now, SQUAD_RECOVER_MS) : 0 }))
+    .filter((q): q is typeof q & { p: UnitProfile } => !!q.p && q.r >= MIN_SORTIE && !busy.has(q.unit.commander));
+  const going = watch ? fieldDefenders(guard ? castle?.garrison : null, ready, picks) : [];
+  const field = ready.filter((q) => going.includes(q.idx));
+  const mine = [...(guard ? [{ p: guard, r: 1 }] : []), ...field];
+  let result: BattleResult | null = null;
+  let wounds = s.wounds;
+  if (mine.length) {
+    result = simulateBattle(mine.map((q) => q.p), enemyProf, randomSeed(), [mine.map((q) => q.r), enemyProf.map(() => 1)]);
+    const left = result.events[result.events.length - 1].hp[0].slice(guard ? 1 : 0);
+    field.forEach((q, k) => { wounds = withRatio(wounds, squadKey(q.unit.commander!), left[k] / q.p.hp, now); });
+  } else if (watch) return null;
+  const win = result?.win ?? false;
   const levelBefore = castle?.level ?? 1;
   const nextCastle = castle ? applyThreatResult(castle, win) : null;
   const castles = nextCastle
@@ -357,16 +377,19 @@ function settleThreat(s: GameState, id: string, watch: boolean): Partial<GameSta
   const base: Partial<GameState> = {
     threats: (s.threats ?? []).filter((t) => t.id !== due.id),
     castles,
+    wounds,
     threatReports: appendThreatReport(s.threatReports ?? [], report),
     focusStage: due.stageId,
   };
-  if (!watch) return base;
+  if (!watch || !result) return base;
   return {
     ...base,
     battle: {
-      mode: 'practice',
+      mode: 'defense',
       title: `${lord?.name ?? '군주'}의 공성`,
-      subtitle: win ? `${due.stageId} 수비 성공` : `${due.stageId} 성 Lv−1`,
+      subtitle: `${due.stageId} ${STAGE_MAP[due.stageId]?.title ?? ''} 방어`,
+      stageId: due.stageId,
+      defense: { before: levelBefore, after: nextCastle?.level ?? levelBefore },
       enemies,
       result,
       reward: null,
@@ -602,10 +625,7 @@ export const useGame = create<GameState>()(
         if (!stage || !isUnlocked(stageId, cleared) || marches.length >= MAX_MARCHES) return false;
         if (gold < TACTICS[tactic].cost) return false;
         const now = Date.now();
-        const busy = new Set([
-          ...marches.flatMap((m) => m.units.map((u) => u.commander)),
-          ...Object.values(castles).map((c) => c.garrison?.commander),
-        ]);
+        const busy = busyCommanders({ marches, castles });
         const units = formation
           .filter((u, i) => u.commander && (!picks || picks.includes(i)) && !busy.has(u.commander)
             && ratioOf(wounds, squadKey(u.commander), now, SQUAD_RECOVER_MS) >= MIN_SORTIE
@@ -670,10 +690,7 @@ export const useGame = create<GameState>()(
         let garrison: Unit | null = null;
         if (unitIdx != null) {
           const u = formation[unitIdx];
-          const busy = new Set([
-            ...marches.flatMap((m) => m.units.map((x) => x.commander)),
-            ...Object.values(castles).map((x) => x.garrison?.commander),
-          ]);
+          const busy = busyCommanders({ marches, castles });
           if (!u?.commander || busy.has(u.commander) || !unitProfile(u, roster, gear)) return false;
           garrison = { ...u };
         }
@@ -705,8 +722,8 @@ export const useGame = create<GameState>()(
         return false;
       },
 
-      acceptThreat: (id) => {
-        const fought = settleThreat(get(), id, true);
+      acceptThreat: (id, picks) => {
+        const fought = settleThreat(get(), id, true, picks);
         if (!fought) return false;
         set(fought);
         return true;
@@ -821,7 +838,7 @@ export const useGame = create<GameState>()(
 
       closeBattle: () => {
         const mode = get().battle?.mode;
-        set({ battle: null, view: mode && mode !== 'stage' ? 'challenge' : 'campaign' });
+        set({ battle: null, view: fromMap(mode) ? 'campaign' : 'challenge' });
       },
 
       practice: { theme: 'mixed', diff: 0, seed: randomSeed() },
@@ -855,7 +872,7 @@ export const useGame = create<GameState>()(
       partialize: (s) => ({
         ...pickSave(s),
         entered: s.entered,
-        view: s.view === 'battle' ? (s.battle?.mode === 'stage' ? 'campaign' : 'challenge') : s.view,
+        view: s.view === 'battle' ? (fromMap(s.battle?.mode) ? 'campaign' : 'challenge') : s.view,
       }),
     },
   ),

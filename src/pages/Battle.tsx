@@ -241,6 +241,7 @@ export default function BattlePage() {
                 win={result.win}
                 reward={reward}
                 siege={battle.siege}
+                defense={battle.defense}
                 mode={mode}
                 maxChain={result.stats.maxChain}
                 chains={result.stats.chains}
@@ -249,7 +250,7 @@ export default function BattlePage() {
                 nextTitle={nextTitle}
                 onFormation={() => { closeBattle(); setView('formation'); }}
                 onCampaign={closeBattle}
-                backLabel={mode === 'stage' ? '원정 지도' : '돌아가기'}
+                backLabel={mode === 'stage' || mode === 'defense' ? '원정 지도' : '돌아가기'}
               />
             )}
           </div>
@@ -581,11 +582,12 @@ function JourneyEnd({ win, hp, onNext }: { win: boolean; hp: number; onNext: () 
 }
 
 function ResultOverlay({
-  win, reward, siege, mode, maxChain, chains, onRetry, onNext, nextTitle, onFormation, onCampaign, backLabel,
+  win, reward, siege, defense, mode, maxChain, chains, onRetry, onNext, nextTitle, onFormation, onCampaign, backLabel,
 }: {
   win: boolean;
   reward: BattleReward | null;
   siege?: { captured: boolean; left: number; total: number };
+  defense?: { before: number; after: number };
   mode: BattleMode;
   maxChain: number; chains: number;
   onRetry: () => void; onNext?: () => void; nextTitle?: string; onFormation: () => void; onCampaign: () => void; backLabel: string;
@@ -601,6 +603,12 @@ function ResultOverlay({
           {siege && (
             <p className={cn('mt-3 text-xs font-bold', siege.captured ? 'text-amber-200' : 'text-stone-300')}>
               {siege.captured ? '점령' : `수비 ${siege.left}/${siege.total}`}
+            </p>
+          )}
+
+          {defense && (
+            <p className={cn('mt-3 text-sm font-bold', win ? 'text-amber-200' : 'text-stone-300')}>
+              {win ? '수비 성공' : '수비 실패'} · 성 Lv.{defense.before}{defense.after !== defense.before ? ` → ${defense.after}` : ' 유지'}
             </p>
           )}
 
@@ -621,14 +629,14 @@ function ResultOverlay({
                 return <span key={l.id} className="text-emerald-300">{name} Lv.{l.to}</span>;
               })}
             </div>
-          ) : (
+          ) : mode !== 'defense' && (
             <p className="mt-4 text-xs font-bold text-stone-400">{mode === 'stage' ? '보상 0' : '보상 없음'}</p>
           )}
 
           <div className="mt-4 grid gap-2">
             {onNext && <Btn onClick={onNext}>다음: {nextTitle} <ChevronRight size={15} /></Btn>}
-            <div className="grid grid-cols-3 gap-2">
-              <Btn variant="ghost" size="sm" onClick={onRetry}>{mode === 'stage' ? '다시 출정' : '다시 도전'}</Btn>
+            <div className={cn('grid gap-2', mode === 'defense' ? 'grid-cols-2' : 'grid-cols-3')}>
+              {mode !== 'defense' && <Btn variant="ghost" size="sm" onClick={onRetry}>{mode === 'stage' ? '다시 출정' : '다시 도전'}</Btn>}
               <Btn variant="ghost" size="sm" onClick={onFormation}>편성</Btn>
               <Btn variant="ghost" size="sm" onClick={onCampaign}>{backLabel}</Btn>
             </div>

@@ -1,4 +1,5 @@
 // 공성 편: 어느 부대를 보낼지 고르고, 성 수비대의 남은 병력을 보여 준다. (군령 두루마리 안에 들어감)
+import { Plus } from 'lucide-react';
 import { GENERAL_MAP } from '../data/generals';
 import { TROOP } from '../data/meta';
 import { STAGE_MAP } from '../data/stages';
@@ -106,8 +107,82 @@ export function TacticPicker({ stageId, stageIdx, now, gold, tactic, onPick }: {
   );
 }
 
-export function SiegePanel({ squads, garrison, picks, onToggle }: {
+/** 출진 못 하는 편성 칸 (빈 부대 · 주장 없음). 누르면 편성으로 간다 */
+export interface SquadGap { idx: number; why: string }
+
+/** 내보낼 부대 고르기. 성 공격과 방어전이 같이 쓴다 */
+export function SquadList({ squads, picks, onToggle, gaps = [], onGap, full, className }: {
+  squads: SquadRow[]; picks: Set<number>; onToggle: (idx: number) => void;
+  gaps?: SquadGap[]; onGap?: () => void;
+  /** 더 고를 자리가 없음 */
+  full?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn('space-y-1', className)}>
+      {squads.map(({ idx, p, r, busy }) => {
+        const ready = r >= MIN_SORTIE && !busy;
+        const on = ready && picks.has(idx);
+        const off = !ready || (!!full && !on);
+        return (
+          <button
+            key={idx}
+            type="button"
+            disabled={off}
+            onClick={() => onToggle(idx)}
+            aria-pressed={on}
+            className={cn(
+              'block w-full rounded-md px-2 py-1.5 text-left ring-1 transition',
+              on ? 'bg-[#8e2a22]/15 ring-[#8e2a22]/60' : 'bg-[#8a6230]/10 ring-[#8a6230]/30',
+              off && 'opacity-50',
+            )}
+          >
+            <div className="flex items-center gap-1.5">
+              <span className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded-sm text-[10px] font-black ring-1',
+                on ? 'bg-[#8e2a22] text-[#fff4d6] ring-[#8e2a22]' : 'ring-[#8a6230]/50')}>{on ? '✓' : ''}</span>
+              <span className="seal">{TROOP[p.troop].seal}</span>
+              <span className="min-w-0 flex-1 truncate font-bold">{idx + 1}부대 · {p.name.replace(' 부대', '')}</span>
+              <span className="tabular opacity-70">{busy || (ready ? `전투력 ${p.power.toLocaleString()}` : '회복 중')}</span>
+            </div>
+            <div className="mt-1 flex items-center gap-1.5">
+              <div className="flex-1"><Bar r={r} tone="mine" /></div>
+              <span className={cn('tabular w-8 text-right text-[10px]', r < 0.999 && 'font-bold text-[#B8332A]')}>{pct(r)}</span>
+            </div>
+          </button>
+        );
+      })}
+      {gaps.map(({ idx, why }) => (
+        <button key={`g${idx}`} type="button" onClick={onGap}
+          className="flex w-full items-center gap-1.5 rounded-md border border-dashed border-[#8a6230]/60 px-2 py-2 text-left">
+          <Plus size={14} className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate font-bold">{idx + 1}부대 · {why}</span>
+          <span className="font-bold text-[#B8332A]">편성</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 상대 부대 칸: 병과 · 전투력 · 남은 병력 */
+export function FoeGrid({ foes }: { foes: GarrisonRow[] }) {
+  return (
+    <div className="grid grid-cols-3 gap-1">
+      {foes.map(({ p, r }, i) => (
+        <div key={i} className="rounded-md bg-[#1b1713]/10 px-1.5 py-1 ring-1 ring-[#8a6230]/30">
+          <div className="flex items-center justify-between gap-1">
+            <span className="seal">{TROOP[p.troop].seal}</span>
+            <span className="tabular text-[10px] opacity-70">{p.power.toLocaleString()}</span>
+          </div>
+          <div className="mt-1"><Bar r={r} tone="foe" /></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function SiegePanel({ squads, garrison, picks, onToggle, gaps, onGap }: {
   squads: SquadRow[]; garrison: GarrisonRow[]; picks: Set<number>; onToggle: (idx: number) => void;
+  gaps: SquadGap[]; onGap: () => void;
 }) {
   const wounded = garrison.some((g) => g.r < 0.999);
   return (
@@ -115,40 +190,9 @@ export function SiegePanel({ squads, garrison, picks, onToggle }: {
       <div>
         <div className="mb-1 flex items-baseline justify-between">
           <b className="font-serif text-[13px]">出征 출정 부대</b>
-          <span className="text-[10px] opacity-60">분할 가능</span>
+          <span className="tabular text-[10px] opacity-60">{picks.size}/3</span>
         </div>
-        <div className="space-y-1">
-          {squads.map(({ idx, p, r, busy }) => {
-            const ready = r >= MIN_SORTIE && !busy;
-            const on = ready && picks.has(idx);
-            return (
-              <button
-                key={idx}
-                type="button"
-                disabled={!ready}
-                onClick={() => onToggle(idx)}
-                aria-pressed={on}
-                className={cn(
-                  'block w-full rounded-md px-2 py-1.5 text-left ring-1 transition',
-                  on ? 'bg-[#8e2a22]/15 ring-[#8e2a22]/60' : 'bg-[#8a6230]/10 ring-[#8a6230]/30',
-                  !ready && 'opacity-50',
-                )}
-              >
-                <div className="flex items-center gap-1.5">
-                  <span className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded-sm text-[10px] font-black ring-1',
-                    on ? 'bg-[#8e2a22] text-[#fff4d6] ring-[#8e2a22]' : 'ring-[#8a6230]/50')}>{on ? '✓' : ''}</span>
-                  <span className="seal">{TROOP[p.troop].seal}</span>
-                  <span className="min-w-0 flex-1 truncate font-bold">{idx + 1}부대 · {p.name.replace(' 부대', '')}</span>
-                  <span className="tabular opacity-70">{busy || (ready ? `전투력 ${p.power.toLocaleString()}` : '회복 중')}</span>
-                </div>
-                <div className="mt-1 flex items-center gap-1.5">
-                  <div className="flex-1"><Bar r={r} tone="mine" /></div>
-                  <span className={cn('tabular w-8 text-right text-[10px]', r < 0.999 && 'font-bold text-[#B8332A]')}>{pct(r)}</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+        <SquadList squads={squads} picks={picks} onToggle={onToggle} gaps={gaps} onGap={onGap} />
       </div>
 
       <div>
@@ -156,17 +200,7 @@ export function SiegePanel({ squads, garrison, picks, onToggle }: {
           <b className="font-serif text-[13px]">守備 성 수비대</b>
           {wounded && <span className="text-[10px] font-bold text-[#B8332A]">약화</span>}
         </div>
-        <div className="grid grid-cols-3 gap-1">
-          {garrison.map(({ p, r }, i) => (
-            <div key={i} className="rounded-md bg-[#1b1713]/10 px-1.5 py-1 ring-1 ring-[#8a6230]/30">
-              <div className="flex items-center justify-between gap-1">
-                <span className="seal">{TROOP[p.troop].seal}</span>
-                <span className="tabular text-[10px] opacity-70">{p.power.toLocaleString()}</span>
-              </div>
-              <div className="mt-1"><Bar r={r} tone="foe" /></div>
-            </div>
-          ))}
-        </div>
+        <FoeGrid foes={garrison} />
       </div>
     </div>
   );

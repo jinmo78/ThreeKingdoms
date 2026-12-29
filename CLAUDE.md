@@ -49,8 +49,9 @@
 - 회복은 타이머 없이 저장 시각으로 계산 (`src/engine/siege.ts`): 부대 3분, 수비대 15분, 병력 10% 미만은 출정 불가
 - 2단계 행군(SAVE_VERSION 13): `startMarch`가 `marches`에 출발 편성 스냅샷과 도착 시각(eta)을 저장, 도착하면 Campaign 화면이 `resolveMarches`로 전투 계산 → 전투 화면. 행군 시간 `marchMs` = (10 + 스테이지번호×3)초, 동시 행군 3개, 행군 중 부대는 잠김
 - 3단계 전술(`src/engine/tactics.ts`): 성마다 지형(강·숲·관문·평지, `STAGE_TERRAIN`), 날씨는 30분마다 시각으로 계산. 출정 때 정면/수공/화공/기습을 고름(금화 0/40/40/30, March.tactic). 수공·화공=수비대 전체 병력 %, 기습=선공+지원군 차단. 지원군(확률 20~50%, 행군 id로 고정)은 수비대에 부대 1개 추가
-- 4단계 내정(SAVE_VERSION 14, `src/engine/domain.ts`): 점령하면 `castles[stageId]` 생성(레벨·수비 부대·마지막 징수 시각). 수입 = (6+번호×1.5)×(1+0.35×(Lv-1))×(수비 1.25) 금/시, 최대 8시간분 적립, 징수는 `collectGold`, 투자는 `upgradeCastle` (최대 Lv5). 수비 부대는 `setGarrison`(출정 불가로 잠김, 5단계 방어에 사용 예정). 이전 저장은 `ensureCastles`가 보충
-- 로드맵: 5 AI 군주 · 비동기 대전
+- 4단계 내정(SAVE_VERSION 14, `src/engine/domain.ts`): 점령하면 `castles[stageId]` 생성(레벨·수비 부대·마지막 징수 시각). 수입 = (6+번호×1.5)×(1+0.35×(Lv-1))×(수비 1.25) 금/시, 최대 8시간분 적립, 징수는 `collectGold`, 투자는 `upgradeCastle` (최대 Lv5). 수비 부대는 `setGarrison`(출정 불가로 잠김). 이전 저장은 `ensureCastles`가 보충
+- AI 군주 방어전(2026-12-29): '전투'를 누르면 `DefenseModal`(DomainPanel.tsx)에서 부대를 고른다. 수비 부대 + 편성 부대 최대 3(`fieldDefenders`), `acceptThreat(id, picks)`, 전투 모드 `defense`. '수비대만/포기'는 편성 부대가 나가지 않는다. 부대 목록 `SquadList`는 성 공격과 공용
+- 로드맵: 비동기 대전
 - UI 규칙(2026-11-17): 긴 목록은 `HSlide`(ui.tsx, 가로 슬라이드 · PC 화살표/폰 스와이프) 사용. 모바일 군령 시트(`Briefing`)는 처음엔 닫힘 + ✕ 버튼, 출정 버튼은 시트 맨 위 고정. 지도 틀(`.war-map`)은 `overflow-clip`이라 `scrollIntoView` 금지(`window.scrollTo` 사용)
 
 ## 전투 중 군령 (시험판, 2026-12-29)

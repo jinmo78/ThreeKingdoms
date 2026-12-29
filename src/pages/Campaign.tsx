@@ -17,7 +17,7 @@ import { TACTICS, type Tactic } from '../engine/tactics';
 import { GARRISON_RECOVER_MS, MIN_SORTIE, SQUAD_RECOVER_MS, garrisonKey, marchMs, ratioOf, squadKey } from '../engine/siege';
 import type { UnitProfile } from '../engine/unit';
 import { enemyProfiles, unitProfile, useGame } from '../store/gameStore';
-import type { EnemyUnit, GearSlot, Troop } from '../types';
+import { SLOTS, type EnemyUnit, type GearSlot, type Troop } from '../types';
 
 type GearFilter = 'all' | GearSlot;
 
@@ -851,6 +851,9 @@ export default function Campaign() {
       return p ? [{ idx, p, r: ratioOf(wounds, squadKey(u.commander!), now, SQUAD_RECOVER_MS), busy: (away.get(u.commander) ?? false) as string | false }] : [];
     });
   }, [formation, roster, gear, wounds, now, marches, castles]);
+  /** 출진 명단에서 빠진 편성 칸과 그 까닭 */
+  const gaps = useMemo(() => formation.flatMap((u, idx) => (squads.some((s) => s.idx === idx) ? []
+    : [{ idx, why: SLOTS.some((k) => u[k]) ? '주장 없음' : '빈 부대' }])), [formation, squads]);
   const [picked, setPicked] = useState<number[] | null>(null);
   const picks = useMemo(
     () => new Set(squads.filter((s) => s.r >= MIN_SORTIE && !s.busy && (!picked || picked.includes(s.idx))).map((s) => s.idx)),
@@ -861,7 +864,7 @@ export default function Campaign() {
 
   /** 성 수비대: 점령한 성은 새 수비대, 아니면 지난 공격에서 남은 병력 */
   const captured = (cleared[stage.id] ?? 0) > 0;
-  const fightLabel = `${Math.round(marchMs(stageIndex(stage.id)) / 1000)}초${tactic !== 'none' ? ' ' + TACTICS[tactic].name : ''}`;
+  const fightLabel = `${picks.size ? `${picks.size}/3 · ` : ''}${Math.round(marchMs(stageIndex(stage.id)) / 1000)}초${tactic !== 'none' ? ' ' + TACTICS[tactic].name : ''}`;
   const garrison = useMemo(() => stage.enemies
     .map((e, i) => ({ p: enemyUnitsToProfiles([e])[0], r: captured ? 1 : ratioOf(wounds, garrisonKey(stage.id, i), now, GARRISON_RECOVER_MS) }))
     .filter((g) => g.p && g.r > 0.001), [stage, captured, wounds, now]);
@@ -912,7 +915,7 @@ export default function Campaign() {
         {(!pc || desk === 'war' || !castles[stage.id]) && (
           <>
             <TacticPicker stageId={stage.id} stageIdx={stageIndex(stage.id)} now={now} gold={gold} tactic={tactic} onPick={setTactic} />
-            <SiegePanel squads={squads} garrison={garrison} picks={picks} onToggle={togglePick} />
+            <SiegePanel squads={squads} garrison={garrison} picks={picks} onToggle={togglePick} gaps={gaps} onGap={() => setView('formation')} />
           </>
         )}
       </Briefing>
@@ -936,7 +939,7 @@ export default function Campaign() {
           {marches.length > 0 && (
             <div className="pc-panel w-72 px-3 pb-3"><MarchList marches={marches} now={now} /></div>
           )}
-          <div className="w-72 empty:hidden"><ThreatBanner now={now} /></div>
+          <div className="w-72 empty:hidden"><ThreatBanner now={now} squads={squads} gaps={gaps} /></div>
         </div>
         {briefing}
       </div>
@@ -955,7 +958,7 @@ export default function Campaign() {
       )}
       {!land && <div className="min-w-0">
         <div className="mb-3">
-          <ThreatBanner now={now} />
+          <ThreatBanner now={now} squads={squads} gaps={gaps} />
           <DomainBar castles={castles} now={now} />
           <div className="flex items-end justify-between gap-2">
             <h2 className="font-serif text-xl font-black tracking-wide text-[#2C221E]">
@@ -1003,7 +1006,7 @@ export default function Campaign() {
           {/* 위 바 가운데: 영지 요약 한 줄 (바 위에 겹쳐 놓는다) */}
           <div className="absolute left-[9.5rem] top-1 z-30 flex max-w-[min(28rem,55vw)] flex-col gap-1">
             <DomainBar castles={castles} now={now} compact />
-            <ThreatBanner now={now} />
+            <ThreatBanner now={now} squads={squads} gaps={gaps} />
           </div>
           {/* 좌하단: 장비 드롭 필터 (다른 메뉴 화면 z-10보다 아래) */}
           <div className="absolute bottom-3 left-[max(0.5rem,env(safe-area-inset-left))] z-[9] flex gap-1">

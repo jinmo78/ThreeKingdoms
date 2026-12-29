@@ -3,7 +3,7 @@
 // · 빈 수비·낮은 레벨 성을 우선. 패배 시 성 레벨만 -1 (로스터 유지)
 // · 행군 타이머와 같은 비동기. 전투 시드는 위협 id로 고정
 // ============================================================
-import type { EnemyUnit, Unit } from '../types';
+import { SLOTS, type EnemyUnit, type Unit } from '../types';
 import { generateArmy } from './aiArmy';
 import type { Castle } from './domain';
 
@@ -134,6 +134,20 @@ export function applyThreatResult(
   return { ...castle, level: Math.max(1, castle.level - 1) };
 }
 
-export function garrisonUnit(castle: Castle): Unit | null {
-  return castle.garrison;
+/** 방어전에 나가는 부대 수 (수비 부대 포함) */
+export const MAX_DEFENDERS = 3;
+
+/** 수비 부대는 편성의 복사본이라, 나중에 편성을 바꾸면 같은 장수가 두 부대에 있을 수 있다 */
+export function sharesGeneral(a: Unit | null | undefined, b: Unit | null | undefined): boolean {
+  if (!a || !b) return false;
+  const ids = new Set(SLOTS.map((s) => a[s]).filter(Boolean));
+  return SLOTS.some((s) => !!b[s] && ids.has(b[s]));
+}
+
+/** 수비 부대를 도우러 나갈 편성 번호. picks가 없으면 앞 번호부터 빈자리만큼 */
+export function fieldDefenders(garrison: Unit | null | undefined, ready: { idx: number; unit: Unit }[], picks?: number[] | null): number[] {
+  return ready
+    .filter((r) => (!picks || picks.includes(r.idx)) && !sharesGeneral(garrison, r.unit))
+    .map((r) => r.idx)
+    .slice(0, MAX_DEFENDERS - (garrison ? 1 : 0));
 }
