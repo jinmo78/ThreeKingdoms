@@ -42,6 +42,7 @@
 - 매일 무료 10회 자동 지급. 출석(하루 1회, 연속 보상 1·1·2·2·3·3·5)으로 추가 무료
 - 원정·토벌 금화 보상은 2026-11-15에 약 절반으로 축소. 체감이 가혹하면 재조정
 - 인연패(2026-12-29, SAVE_VERSION 18 `bondTokens`): 중복이면 ★+1과 함께 받고, 장수 상세에서 원하는 장수의 ★을 올린다(`raiseStar`). 수치·근거는 `src/engine/bondTokens.ts`와 `docs/GAME_DESIGN_SPEC.md` 8.1
+- 훈련(2026-12-29): 금화로 레벨을 올린다(`train`, `src/engine/training.ts`). 금화 1 = 경험치 10, 한도 = 이긴 가장 강한 적의 레벨. 경험치 비용·적 레벨을 바꾸면 토벌전 승률을 다시 잰다
 - SAVE_VERSION 9: `freePulls`, `freeGrantDay`, `attendDay`, `attendStreak`
 
 ## 공성 (패도식 개편 1단계, 2026-11-17)

@@ -1,5 +1,5 @@
 // 장수 토큰 · 카드 · 시너지 배지 등 장수 관련 UI
-import { Flame, Link2, Sparkles, Star, Users } from 'lucide-react';
+import { Coins, Flame, Link2, Sparkles, Star, Users } from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BOND_MAP, bondMembers } from '../data/bonds';
@@ -9,6 +9,7 @@ import type { ActiveSynergy, SynergyResult } from '../engine/synergy';
 import { gearSkill, gearStats, type GearBag } from '../engine/gear';
 import { effectiveStats, expToNext, maxLevel, MAX_STARS, PROMOTE_COST, promoteTarget, shownRarity, type UnitProfile } from '../engine/unit';
 import { STAR_COST } from '../engine/bondTokens';
+import { trainCeiling, trainPlan } from '../engine/training';
 import { EquippedGear } from './GearPanel';
 import { useGame } from '../store/gameStore';
 import type { GeneralDef, OwnedGeneral, Stats } from '../types';
@@ -259,6 +260,9 @@ export function GeneralDetail({ def, owned, onClose }: { def: GeneralDef; owned?
   const tokens = useGame((s) => s.bondTokens);
   const raiseStar = useGame((s) => s.raiseStar);
   const starCost = STAR_COST[def.rarity];
+  const cleared = useGame((s) => s.cleared);
+  const conquestBest = useGame((s) => s.conquestBest);
+  const train = useGame((s) => s.train);
   const roster = useGame((s) => s.roster);
   const level = owned?.level ?? 1;
   const steps = owned?.promote ?? 0;
@@ -270,6 +274,9 @@ export function GeneralDetail({ def, owned, onClose }: { def: GeneralDef; owned?
   const bonus = owned ? gearStats(owned, gearBag) : { war: 0, int: 0, lead: 0 };
   const skillAdd = wornSkill(owned, gearBag);
   const cap = maxLevel(rank);
+  const ceiling = trainCeiling(cleared, conquestBest);
+  const plans = owned ? [1, 10].flatMap((steps) => { const plan = trainPlan(owned, rank, ceiling, steps); return plan ? [{ steps, ...plan }] : []; })
+    .filter((p, i, all) => i === 0 || p.to > all[0].to) : [];
   const ready = !!owned && !!target && owned.level >= cap && owned.stars >= MAX_STARS;
   const ladder = def.rarity === 'R'
     ? [
@@ -286,7 +293,7 @@ export function GeneralDetail({ def, owned, onClose }: { def: GeneralDef; owned?
   const [showFull, setShowFull] = useState(false);
   return (
     <div className="space-y-3">
-      <header className={cn('z-10', onClose && 'sticky top-0 -mx-5 -mt-5')}>
+      <header className={cn('z-10', onClose && 'sticky top-0 -mx-5 -mt-5 land:-mx-3 land:-mt-3')}>
         <div className={cn('flex items-center gap-2 px-3 py-2.5 text-[#EFE6D5]', faction.bg)}>
           {fullImg ? (
             <button type="button" onClick={() => setShowFull(true)} className="shrink-0" aria-label={`${def.name} 전신 보기`}>
@@ -340,6 +347,25 @@ export function GeneralDetail({ def, owned, onClose }: { def: GeneralDef; owned?
             <span className="tabular">EXP {owned.exp} / {expToNext(owned.level)}</span>
           </div>
           <Bar value={owned.exp} max={expToNext(owned.level)} color="bg-[#E2B866]" />
+          {/* 한도에 닿아도 자리를 비우지 않는다. 아래 ★ 단추가 올라오면 이어 누르다 인연패를 쓰게 된다 */}
+          {plans.length === 0 ? (
+            <div className="mt-2 flex min-h-11 items-center justify-center rounded-lg border border-[#E2B866]/60 text-sm font-black text-amber-300">
+              {owned.level >= cap ? `만렙 Lv.${cap}` : '훈련 완료'}
+            </div>
+          ) : (
+            <div className="mt-2 grid auto-cols-fr grid-flow-col gap-2">
+              {plans.map((p) => (
+                <button key={p.steps} type="button" disabled={gold < p.gold} onClick={() => train(def.id, p.steps)}
+                  className="tabular flex min-h-11 flex-wrap items-center justify-center gap-x-2 rounded-lg bg-amber-400 px-2 py-1 text-sm font-black leading-tight text-[#1c1612] disabled:opacity-45">
+                  <span className="whitespace-nowrap">훈련 Lv.{p.to}</span>
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-bold"><Coins size={13} />{p.gold.toLocaleString()}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {owned.level < cap && ceiling < cap && (
+            <div className="mt-1 text-[10px] text-stone-400">훈련 한도 Lv.{ceiling} · {(cleared['4-3'] ?? 0) > 0 ? '토벌전' : '원정'} 승리로 상승</div>
+          )}
           <div className="mt-1 flex items-center gap-1 text-[10px] text-stone-400">★{owned.stars}/{MAX_STARS} · 중복 +4%{steps > 0 ? ` · ${def.rarity}→${rank}` : ''} <Hint text="중복 또는 인연패로 ★ · +4% · 최대 ★5. 품계 시 Lv1." /></div>
           {owned.stars < MAX_STARS && (
             <button

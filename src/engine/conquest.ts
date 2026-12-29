@@ -32,14 +32,19 @@ export function imprintBonus(conquestBest: number): number {
   return Math.min(IMPRINT_CAP, Math.max(0, conquestBest) * IMPRINT_PER_FLOOR);
 }
 
+/** 층의 적 레벨 */
+export function floorLevel(floor: number): number {
+  const capped = Math.min(floor, UNIFY_FLOOR);
+  return Math.min(ENEMY_LEVEL_CAP, 16 + capped + (floor % 5 === 0 || floor > UNIFY_FLOOR ? 2 : 0));
+}
+
 export function conquestFloor(floor: number): ConquestFloor {
   const boss = floor % 5 === 0;
   // 100층이 천하통일. 그 다음 층부터 레벨 고정·정예 구성
   const afterUnify = floor > UNIFY_FLOOR;
   const theme: ArmyTheme = boss || afterUnify ? 'mixed' : ROTATION[(floor - 1) % ROTATION.length];
   const cappedFloor = Math.min(floor, UNIFY_FLOOR);
-  const raw = 16 + cappedFloor + (boss || afterUnify ? 2 : 0);
-  const level = Math.min(ENEMY_LEVEL_CAP, raw);
+  const level = floorLevel(floor);
   const stars = Math.min(5, Math.floor(cappedFloor / 10));
   const elite = boss || afterUnify;
   const enemyStars = afterUnify ? 5 : stars;

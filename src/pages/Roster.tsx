@@ -106,7 +106,7 @@ export default function Roster() {
             {shown && (
               <section className="pc-panel min-h-0 overflow-y-auto">
                 {full && (
-                  <div className="relative h-72 overflow-hidden rounded-t-[9px] [@media(max-height:800px)]:h-44">
+                  <div className="relative h-72 overflow-hidden rounded-t-[9px] [@media(max-height:800px)]:h-28">
                     <img src={full} alt={`${shown.name} 전신`} className="h-full w-full object-cover object-top brightness-125" />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#18110d] via-transparent to-transparent" />
                   </div>

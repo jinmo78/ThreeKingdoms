@@ -13,6 +13,7 @@ import { PRESET_LIMIT, formationGold } from '../engine/formationBook';
 import { attendancePreview, recruitCost, todayKey, withDailyFreeGrant } from '../engine/attendance';
 import { DUPLICATE_REFUND, rollGenerals } from '../engine/gacha';
 import { STAR_COST, tokensFor } from '../engine/bondTokens';
+import { trainCeiling, trainPlan } from '../engine/training';
 import { randomSeed } from '../engine/rng';
 import { generateArmy, type ArmyTheme } from '../engine/aiArmy';
 import { TACTICS, reinforceChance, tacticEffect, terrainOf, unitRoll, weatherAt, type Tactic } from '../engine/tactics';
@@ -141,6 +142,8 @@ interface GameState extends SaveData {
   autoForm: () => void;
   /** 태생 등급에서 품계를 한 단계 올린다. 금화가 부족하면 false */
   promote: (id: string) => boolean;
+  /** 금화로 레벨을 steps만큼 올린다 (훈련 한도 · 등급 상한까지) */
+  train: (id: string, steps: number) => boolean;
   /** 인연패로 ★을 하나 올린다 */
   raiseStar: (id: string) => boolean;
   /** 장비를 장수에게 끼우거나, generalId가 없으면 모두에게서 벗긴다 */
@@ -532,6 +535,16 @@ export const useGame = create<GameState>()(
       },
 
       autoForm: () => set({ formation: autoFormation(get().roster, 3, get().gear) }),
+      train: (id, steps) => {
+        const { gold, roster, cleared, conquestBest } = get();
+        const owned = roster[id];
+        const def = GENERAL_MAP[id];
+        if (!owned || !def) return false;
+        const plan = trainPlan(owned, shownRarity(def.rarity, owned.promote), trainCeiling(cleared, conquestBest), steps);
+        if (!plan || gold < plan.gold) return false;
+        set({ gold: gold - plan.gold, roster: { ...roster, [id]: { ...owned, level: plan.to, exp: 0 } } });
+        return true;
+      },
       raiseStar: (id) => {
         const { bondTokens, roster } = get();
         const owned = roster[id];
