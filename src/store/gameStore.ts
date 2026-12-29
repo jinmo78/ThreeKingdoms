@@ -12,6 +12,7 @@ import { autoFormation } from '../engine/autoFormation';
 import { PRESET_LIMIT, formationGold } from '../engine/formationBook';
 import { attendancePreview, recruitCost, todayKey, withDailyFreeGrant } from '../engine/attendance';
 import { DUPLICATE_REFUND, rollGenerals } from '../engine/gacha';
+import { STAR_COST, tokensFor } from '../engine/bondTokens';
 import { randomSeed } from '../engine/rng';
 import { generateArmy, type ArmyTheme } from '../engine/aiArmy';
 import { TACTICS, reinforceChance, tacticEffect, terrainOf, unitRoll, weatherAt, type Tactic } from '../engine/tactics';
@@ -61,6 +62,8 @@ export interface RecruitResult {
   isNew: boolean;
   stars: number;
   refund: number;
+  /** 중복으로 받은 인연패 */
+  tokens: number;
   /** 이번 등용에 쓴 무료 횟수 · 금화 */
   freeUsed?: number;
   goldSpent?: number;
@@ -138,6 +141,8 @@ interface GameState extends SaveData {
   autoForm: () => void;
   /** 태생 등급에서 품계를 한 단계 올린다. 금화가 부족하면 false */
   promote: (id: string) => boolean;
+  /** 인연패로 ★을 하나 올린다 */
+  raiseStar: (id: string) => boolean;
   /** 장비를 장수에게 끼우거나, generalId가 없으면 모두에게서 벗긴다 */
   equipGear: (generalId: string | null, gearId: string) => void;
   /** 그 장수에게서만 장비를 벗긴다 */
@@ -414,6 +419,7 @@ export const useGame = create<GameState>()(
       freeGrantDay: '',
       attendDay: '',
       attendStreak: 0,
+      bondTokens: 0,
       presets: [],
       gear: {},
       wounds: {},
@@ -475,22 +481,26 @@ export const useGame = create<GameState>()(
         }
         const next = { ...state.roster };
         let refundTotal = 0;
+        let tokenTotal = 0;
         const results = rollGenerals(count).map((def): RecruitResult => {
           const cur = next[def.id];
           if (!cur) {
             next[def.id] = { level: 1, exp: 0, stars: 0, promote: 0 };
-            return { def, isNew: true, stars: 0, refund: 0, freeUsed: cost.freeUsed, goldSpent: cost.gold };
+            return { def, isNew: true, stars: 0, refund: 0, tokens: 0, freeUsed: cost.freeUsed, goldSpent: cost.gold };
           }
+          const tokens = tokensFor(def.rarity, cur.stars);
+          tokenTotal += tokens;
           if (cur.stars < MAX_STARS) {
             next[def.id] = { ...cur, stars: cur.stars + 1 };
-            return { def, isNew: false, stars: cur.stars + 1, refund: 0, freeUsed: cost.freeUsed, goldSpent: cost.gold };
+            return { def, isNew: false, stars: cur.stars + 1, refund: 0, tokens, freeUsed: cost.freeUsed, goldSpent: cost.gold };
           }
           const refund = DUPLICATE_REFUND[def.rarity];
           refundTotal += refund;
-          return { def, isNew: false, stars: cur.stars, refund, freeUsed: cost.freeUsed, goldSpent: cost.gold };
+          return { def, isNew: false, stars: cur.stars, refund, tokens, freeUsed: cost.freeUsed, goldSpent: cost.gold };
         });
         set({
           gold: state.gold - cost.gold + refundTotal,
+          bondTokens: state.bondTokens + tokenTotal,
           roster: next,
           totalPulls: state.totalPulls + count,
           freePulls: granted.freePulls - cost.freeUsed,
@@ -519,6 +529,16 @@ export const useGame = create<GameState>()(
       },
 
       autoForm: () => set({ formation: autoFormation(get().roster, 3, get().gear) }),
+      raiseStar: (id) => {
+        const { bondTokens, roster } = get();
+        const owned = roster[id];
+        const def = GENERAL_MAP[id];
+        if (!owned || !def || owned.stars >= MAX_STARS) return false;
+        const cost = STAR_COST[def.rarity];
+        if (bondTokens < cost) return false;
+        set({ bondTokens: bondTokens - cost, roster: { ...roster, [id]: { ...owned, stars: owned.stars + 1 } } });
+        return true;
+      },
       promote: (id) => {
         const { gold, roster } = get();
         const owned = roster[id];

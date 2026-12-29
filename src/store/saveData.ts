@@ -6,6 +6,7 @@ import { LEGACY_POINT_GOLD, PRESET_LIMIT } from '../engine/formationBook';
 import { DEFAULT_FORMATION_ID, isFormationId } from '../data/formations';
 import { emptyUnit } from '../engine/profiles';
 import { maxLevel, maxPromote, MAX_STARS, shownRarity } from '../engine/unit';
+import { backfillTokens } from '../engine/bondTokens';
 import { MAX_MARCHES, pruneWounds, type March, type Wounds } from '../engine/siege';
 import { STAGE_MAP } from '../data/stages';
 import { TACTIC_LIST } from '../engine/tactics';
@@ -15,7 +16,7 @@ import { LORDS, THREAT_REPORT_MAX } from '../engine/lords';
 import type { GearSlot, OwnedGear, OwnedGeneral, Unit } from '../types';
 import { SLOTS } from '../types';
 
-export const SAVE_VERSION = 17;
+export const SAVE_VERSION = 18;
 
 export interface FormationPreset {
   id: string;
@@ -44,6 +45,8 @@ export interface SaveData {
   attendDay: string;
   /** 연속 출석 일수 */
   attendStreak: number;
+  /** 인연패: 중복 장수로 모아 원하는 장수의 ★을 올린다 */
+  bondTokens: number;
   presets: FormationPreset[];
   /** 보유 장비. 장착 위치는 장수 gear에 둔다. */
   gear: Record<string, OwnedGear>;
@@ -87,6 +90,7 @@ export function freshSave(): SaveData {
     freeGrantDay: '',
     attendDay: '',
     attendStreak: 0,
+    bondTokens: 0,
     presets: [],
     gear: {},
     wounds: {},
@@ -225,6 +229,7 @@ export function sanitizeSave(raw: unknown): SaveData {
     freeGrantDay: day(src.freeGrantDay),
     attendDay: day(src.attendDay),
     attendStreak: clampInt(src.attendStreak, 0, 9999, 0),
+    bondTokens: clampInt(src.bondTokens, 0, 1_000_000, 0),
     presets: sanitizePresets(src.presets, roster),
     gear,
     wounds: sanitizeWounds(src.wounds),
@@ -348,7 +353,7 @@ function sanitizeCounts(raw: unknown): Record<string, number> {
   return out;
 }
 
-/** v1(3칸) → v2(6칸) → v3(승급) → v4(하루 등용 횟수) → v5(편성 저장) → v6(저장 비용이 금화) → v8(전투 횟수) → v9(무료 등용·출석) → v10(장비) → v11(장비 개수) → v12(공성 부상) → v13(행군) → v14(내정) */
+/** v1(3칸) → v2(6칸) → v3(승급) → v4(하루 등용 횟수) → v5(편성 저장) → v6(저장 비용이 금화) → v8(전투 횟수) → v9(무료 등용·출석) → v10(장비) → v11(장비 개수) → v12(공성 부상) → v13(행군) → v14(내정) → … → v18(인연패) */
 export function migrateSave(persisted: unknown, version: number): SaveData {
   const src = (persisted && typeof persisted === 'object' ? { ...(persisted as Record<string, unknown>) } : {}) as Record<string, unknown>;
   if (version < 2 && Array.isArray(src.formation)) {
@@ -412,7 +417,9 @@ export function migrateSave(persisted: unknown, version: number): SaveData {
   if (version < 17) {
     // 부대 진형 — sanitizeFormation이 formationId 기본값을 채운다
   }
-  return sanitizeSave(src);
+  const save = sanitizeSave(src);
+  // 인연패가 생기기 전에 나온 중복만큼 소급한다
+  return version < 18 ? { ...save, bondTokens: backfillTokens(save.roster, GENERAL_MAP) } : save;
 }
 
 export function pickSave(s: SaveData): SaveData {
@@ -430,6 +437,7 @@ export function pickSave(s: SaveData): SaveData {
     freeGrantDay: s.freeGrantDay,
     attendDay: s.attendDay,
     attendStreak: s.attendStreak,
+    bondTokens: s.bondTokens,
     presets: s.presets,
     gear: s.gear,
     wounds: s.wounds,

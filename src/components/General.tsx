@@ -8,6 +8,7 @@ import { EFFECT_LABEL, FACTION, FACTIONS, RARITY, STAT_LABEL, TROOP } from '../d
 import type { ActiveSynergy, SynergyResult } from '../engine/synergy';
 import { gearSkill, gearStats, type GearBag } from '../engine/gear';
 import { effectiveStats, expToNext, maxLevel, MAX_STARS, PROMOTE_COST, promoteTarget, shownRarity, type UnitProfile } from '../engine/unit';
+import { STAR_COST } from '../engine/bondTokens';
 import { EquippedGear } from './GearPanel';
 import { useGame } from '../store/gameStore';
 import type { GeneralDef, OwnedGeneral, Stats } from '../types';
@@ -69,6 +70,11 @@ export function Stars({ n, className }: { n: number; className?: string }) {
       {Array.from({ length: n }, (_, i) => <Star key={i} size={10} fill="currentColor" strokeWidth={0} />)}
     </span>
   );
+}
+
+/** 작은 초상 모서리에 얹는 ★ 수 */
+export function StarChip({ n }: { n: number }) {
+  return <span className="tabular absolute bottom-0.5 right-0.5 rounded bg-[#1b1713]/85 px-1 text-[10px] font-black leading-4 text-[#FBE3A2]">★{n}</span>;
 }
 
 export function BondTag({ id, active }: { id: string; active?: boolean }) {
@@ -250,6 +256,9 @@ function StatRadar({ stats, bonus, power, powerAdd, rate, rateAdd }: {
 export function GeneralDetail({ def, owned, onClose }: { def: GeneralDef; owned?: OwnedGeneral; onClose?: () => void }) {
   const gold = useGame((s) => s.gold);
   const promote = useGame((s) => s.promote);
+  const tokens = useGame((s) => s.bondTokens);
+  const raiseStar = useGame((s) => s.raiseStar);
+  const starCost = STAR_COST[def.rarity];
   const roster = useGame((s) => s.roster);
   const level = owned?.level ?? 1;
   const steps = owned?.promote ?? 0;
@@ -331,7 +340,18 @@ export function GeneralDetail({ def, owned, onClose }: { def: GeneralDef; owned?
             <span className="tabular">EXP {owned.exp} / {expToNext(owned.level)}</span>
           </div>
           <Bar value={owned.exp} max={expToNext(owned.level)} color="bg-[#E2B866]" />
-          <div className="mt-1 flex items-center gap-1 text-[10px] text-stone-400">★{owned.stars}/{MAX_STARS} · 중복 +4%{steps > 0 ? ` · ${def.rarity}→${rank}` : ''} <Hint text="중복 ★ · +4% · 최대 ★5. 품계 시 Lv1." /></div>
+          <div className="mt-1 flex items-center gap-1 text-[10px] text-stone-400">★{owned.stars}/{MAX_STARS} · 중복 +4%{steps > 0 ? ` · ${def.rarity}→${rank}` : ''} <Hint text="중복 또는 인연패로 ★ · +4% · 최대 ★5. 품계 시 Lv1." /></div>
+          {owned.stars < MAX_STARS && (
+            <button
+              type="button"
+              disabled={tokens < starCost}
+              onClick={() => raiseStar(def.id)}
+              className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-lg bg-[#8e2a22] px-3 py-1.5 text-sm font-black text-[#fff4d6] disabled:opacity-45"
+            >
+              <span className="whitespace-nowrap">★{owned.stars} → ★{owned.stars + 1}</span>
+              <span className="tabular whitespace-nowrap text-xs">🎴 인연패 {tokens.toLocaleString()} / {starCost}</span>
+            </button>
+          )}
         </div>
       )}
 

@@ -3,7 +3,7 @@ import { BookOpen, Link2, Shield } from 'lucide-react';
 import { useState } from 'react';
 import { Desk, type Slip } from '../components/Desk';
 import { GearBag } from '../components/GearPanel';
-import { GeneralCard, GeneralDetail, GeneralToken, RarityBadge } from '../components/General';
+import { GeneralCard, GeneralDetail, GeneralToken, RarityBadge, StarChip } from '../components/General';
 import { PcCard } from '../components/PcCards';
 import { PcPanel, PcTabs } from '../components/PcShell';
 import { Btn, cn, Hint, Modal, NameSearch, useLandscape, usePc } from '../components/ui';
@@ -12,14 +12,18 @@ import { RECRUITABLE } from '../data/generals';
 import { FACTION, FACTIONS } from '../data/meta';
 import { portraitFullImageUrl } from '../data/portraitImages';
 import { bonusText } from '../engine/synergy';
-import { shownRarity } from '../engine/unit';
+import { MAX_STARS, shownRarity } from '../engine/unit';
 import { useGame } from '../store/gameStore';
 import type { Faction, GeneralDef, OwnedGeneral, Rarity } from '../types';
 
-type OwnFilter = 'all' | 'owned' | 'missing';
+type OwnFilter = 'all' | 'owned' | 'missing' | 'stars';
+const OWN_FILTERS: [OwnFilter, string][] = [['all', '전체'], ['owned', '등용'], ['missing', '미등용'], ['stars', '★ 부족']];
+const passOwn = (f: OwnFilter, o?: OwnedGeneral) =>
+  f === 'all' || (f === 'missing' ? !o : f === 'owned' ? !!o : !!o && o.stars < MAX_STARS);
 
 export default function Roster() {
   const roster = useGame((s) => s.roster);
+  const tokens = useGame((s) => s.bondTokens);
   const [tab, setTab] = useState<'generals' | 'gear' | 'bonds'>('generals');
   const [ownFilter, setOwnFilter] = useState<OwnFilter>('all');
   const [rarity, setRarity] = useState<'all' | Rarity>('all');
@@ -42,8 +46,7 @@ export default function Roster() {
   if (pc) {
     const list = RECRUITABLE.filter((g) => {
       if (fac !== 'all' && g.faction !== fac) return false;
-      if (ownFilter === 'owned' && !roster[g.id]) return false;
-      if (ownFilter === 'missing' && roster[g.id]) return false;
+      if (!passOwn(ownFilter, roster[g.id])) return false;
       if (rarity !== 'all' && shownRarity(g.rarity, roster[g.id]?.promote) !== rarity) return false;
       return !query.trim() || g.name.includes(query.trim());
     }).sort((a, b) => FACTIONS.indexOf(a.faction) - FACTIONS.indexOf(b.faction));
@@ -54,6 +57,7 @@ export default function Roster() {
         <div className="flex shrink-0 flex-wrap items-center gap-3">
           <PcTabs slips={slips} />
           <div className="ml-auto w-56">{tab === 'generals' && <NameSearch value={query} onChange={setQuery} placeholder="장수 이름" />}</div>
+          <div className="pc-res"><i>🎴 인연패</i><b className="tabular">{tokens.toLocaleString()}</b></div>
           <div className="pc-res"><i>도감</i><b className="tabular">{ownedCount}/{RECRUITABLE.length}</b></div>
         </div>
         {tab === 'generals' && (
@@ -63,12 +67,12 @@ export default function Roster() {
                 {(['all', ...FACTIONS] as const).map((id) => (
                   <button key={id} type="button" className="pc-chip" data-on={fac === id} onClick={() => setFac(id)}>{id === 'all' ? '모든 세력' : FACTION[id].full}</button>
                 ))}
-                <span className="w-2" />
+                <span className="w-0" />
                 {(['all', 'SSR', 'SR', 'R'] as const).map((id) => (
                   <button key={id} type="button" className="pc-chip" data-on={rarity === id} onClick={() => setRarity(id)}>{id === 'all' ? '모든 등급' : id}</button>
                 ))}
-                <span className="w-2" />
-                {([['all', '전체'], ['owned', '등용'], ['missing', '미등용']] as const).map(([id, label]) => (
+                <span className="w-0" />
+                {OWN_FILTERS.map(([id, label]) => (
                   <button key={id} type="button" className="pc-chip" data-on={ownFilter === id} onClick={() => setOwnFilter(id)}>{label}</button>
                 ))}
               </div>
@@ -82,7 +86,7 @@ export default function Roster() {
             {shown && (
               <section className="pc-panel min-h-0 overflow-y-auto">
                 {full && (
-                  <div className="relative h-72 overflow-hidden rounded-t-[9px]">
+                  <div className="relative h-72 overflow-hidden rounded-t-[9px] [@media(max-height:800px)]:h-44">
                     <img src={full} alt={`${shown.name} 전신`} className="h-full w-full object-cover object-top brightness-125" />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#18110d] via-transparent to-transparent" />
                   </div>
@@ -111,6 +115,7 @@ export default function Roster() {
           <TabBtn active={tab === 'generals'} onClick={() => setTab('generals')}><BookOpen size={14} /> 장수</TabBtn>
           <TabBtn active={tab === 'gear'} onClick={() => setTab('gear')}><Shield size={14} /> 장비</TabBtn>
           <TabBtn active={tab === 'bonds'} onClick={() => setTab('bonds')}><Link2 size={14} /> 인연</TabBtn>
+          <span className="tabular ml-auto self-center whitespace-nowrap pr-2 text-xs font-bold text-stone-200">🎴 인연패 {tokens.toLocaleString()}</span>
         </div>
       )}
 
@@ -118,21 +123,21 @@ export default function Roster() {
         <>
           <div className="flex shrink-0 flex-wrap items-center gap-1 land:flex-nowrap land:overflow-x-auto">
             <NameSearch value={query} onChange={setQuery} placeholder="장수 이름" />
-            {([['all', '전체'], ['owned', '등용'], ['missing', '미등용']] as const).map(([id, label]) => (
+            {OWN_FILTERS.map(([id, label]) => (
               <button key={id} type="button" onClick={() => setOwnFilter(id)}
-                className={cn('rounded-full px-3 py-1 text-xs font-bold', ownFilter === id ? 'bg-stone-700 text-stone-100' : 'bg-stone-800 text-stone-200')}>
+                className={cn('shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold', ownFilter === id ? 'bg-stone-700 text-stone-100' : 'bg-stone-800 text-stone-200')}>
                 {label}
               </button>
             ))}
             {(['all', 'SSR', 'SR', 'R'] as const).map((id) => (
               <button key={id} type="button" onClick={() => setRarity(id)}
-                className={cn('rounded-full px-3 py-1 text-xs font-bold', rarity === id ? 'bg-amber-400 text-[#1c1612]' : 'bg-stone-800 text-stone-200')}>
+                className={cn('shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold', rarity === id ? 'bg-amber-400 text-[#1c1612]' : 'bg-stone-800 text-stone-200')}>
                 {id === 'all' ? '모든 등급' : id}
               </button>
             ))}
             {land && (['all', ...FACTIONS] as const).map((id) => (
               <button key={id} type="button" onClick={() => setFac(id)}
-                className={cn('rounded-full px-3 py-1 text-xs font-bold', fac === id ? 'bg-amber-400 text-[#1c1612]' : 'bg-stone-800 text-stone-200')}>
+                className={cn('shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold', fac === id ? 'bg-amber-400 text-[#1c1612]' : 'bg-stone-800 text-stone-200')}>
                 {id === 'all' ? '모든 세력' : FACTION[id].full}
               </button>
             ))}
@@ -141,8 +146,7 @@ export default function Roster() {
             <div className="grid auto-cols-[4.25rem] grid-flow-col grid-rows-2 gap-1.5 overflow-x-auto pb-1">
               {RECRUITABLE.filter((g) => {
                 if (fac !== 'all' && g.faction !== fac) return false;
-                if (ownFilter === 'owned' && !roster[g.id]) return false;
-                if (ownFilter === 'missing' && roster[g.id]) return false;
+                if (!passOwn(ownFilter, roster[g.id])) return false;
                 if (rarity !== 'all' && g.rarity !== rarity) return false;
                 return !query.trim() || g.name.includes(query.trim());
               }).sort((a, b) => FACTIONS.indexOf(a.faction) - FACTIONS.indexOf(b.faction)).map((g) => {
@@ -151,7 +155,10 @@ export default function Roster() {
                 return (
                   <button key={g.id} type="button" onClick={() => setDetail(g)}
                     className={cn('flex min-w-0 flex-col items-center gap-0.5 rounded-xl border p-1', owned ? 'border-stone-800 bg-stone-900' : 'border-stone-600 bg-stone-700')}>
-                    <GeneralToken def={g} rarity={rank} size="fill" className="w-full" />
+                    <span className="relative block w-full">
+                      <GeneralToken def={g} rarity={rank} size="fill" className="w-full" />
+                      {owned && <StarChip n={owned.stars} />}
+                    </span>
                     <span className="w-full truncate text-[11px] font-bold text-stone-200">{g.name}</span>
                   </button>
                 );
@@ -162,8 +169,7 @@ export default function Roster() {
             const all = RECRUITABLE.filter((g) => g.faction === f);
             const needle = query.trim();
             const list = all.filter((g) => {
-              if (ownFilter === 'owned' && !roster[g.id]) return false;
-              if (ownFilter === 'missing' && roster[g.id]) return false;
+              if (!passOwn(ownFilter, roster[g.id])) return false;
               if (rarity !== 'all' && g.rarity !== rarity) return false;
               return !needle || g.name.includes(needle);
             });
@@ -180,7 +186,10 @@ export default function Roster() {
                     return (
                       <button key={g.id} type="button" onClick={() => setDetail(g)}
                         className={cn('flex min-w-0 flex-col items-center gap-0.5 rounded-xl border p-1', owned ? 'border-stone-800 bg-stone-900' : 'border-stone-600 bg-stone-700')}>
-                        <GeneralToken def={g} rarity={rank} size="fill" className="w-full" />
+                        <span className="relative block w-full">
+                      <GeneralToken def={g} rarity={rank} size="fill" className="w-full" />
+                      {owned && <StarChip n={owned.stars} />}
+                    </span>
                         <RarityBadge rarity={rank} />
                         <span className="w-full truncate text-[11px] font-bold text-stone-200">{g.name}</span>
                       </button>
@@ -194,8 +203,7 @@ export default function Roster() {
             );
           })}
           {!land && !RECRUITABLE.some((g) => {
-            if (ownFilter === 'owned' && !roster[g.id]) return false;
-            if (ownFilter === 'missing' && roster[g.id]) return false;
+            if (!passOwn(ownFilter, roster[g.id])) return false;
             if (rarity !== 'all' && g.rarity !== rarity) return false;
             return !query.trim() || g.name.includes(query.trim());
           }) && <p className="text-center text-xs text-stone-500">해당 없음</p>}
@@ -271,7 +279,7 @@ export default function Roster() {
       slips={slips}
       seal="圖鑑"
       scrollTitle={tab === 'generals' ? '장수' : tab === 'gear' ? '장비' : '인연'}
-      meta={<>{ownedCount}/{RECRUITABLE.length}</>}
+      meta={<>🎴 {tokens.toLocaleString()} · {ownedCount}/{RECRUITABLE.length}</>}
       scroll={tab === 'bonds'
         ? <span className="inline-flex items-center gap-1 text-xs font-bold">인연 <Hint text={<RulesBody />} /></span>
         : <p className="text-xs font-bold">{ownedCount}/{RECRUITABLE.length}</p>}

@@ -19,9 +19,10 @@ export interface RemoteSave {
  * 플레이로 바뀐 것만 비교하는 시그니처. 켜 두기만 해도 바뀌는 항목(부상 회복 · 일일 무료 지급 · 군주 위협)을
  * 빼지 않으면, 접속만 한 기기가 '진행이 있다'고 보여 매번 충돌로 묻게 된다.
  * 이 항목들이 플레이로 바뀔 때는 전투 횟수 · 누적 등용 · 전보처럼 남는 항목이 함께 바뀐다.
+ * 인연패도 같은 까닭으로 뺀다(늘면 누적 등용, 줄면 ★이 바뀐다). 넣으면 v18로 올린 기기가 소급분 때문에 '진행이 있다'고 보인다.
  */
 export function progressSignature(s: SaveData): string {
-  return saveSignature({ ...s, wounds: {}, freePulls: 0, freeGrantDay: '', threats: [], lastThreatAt: 0 });
+  return saveSignature({ ...s, wounds: {}, freePulls: 0, freeGrantDay: '', threats: [], lastThreatAt: 0, bondTokens: undefined as unknown as number });
 }
 
 function untouched(s: SaveData): boolean {

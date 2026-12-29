@@ -58,6 +58,7 @@ pages, components   화면과 입력만
 | &lt; 15 | `threats` / `lastThreatAt` / `decreeClaimWeek` 기본값 |
 | &lt; 16 | `threatReports` 빈 배열 |
 | &lt; 17 | 부대 `formationId` — `sanitizeFormation`이 기본진으로 채움 |
+| &lt; 18 | `bondTokens` — 오른 ★만큼 소급 (`backfillTokens`). 동기화의 `progressSignature`에서는 뺀다 |
 
 점령 성 소급은 `migrate`가 아니라 실행 중 `ensureCastles`다. `since = 지금`이라 과거분 금화가 생기지 않는다. 여기를 점령 시각 추정으로 바꾸면 옛 저장에 금화가 몰린다.
 

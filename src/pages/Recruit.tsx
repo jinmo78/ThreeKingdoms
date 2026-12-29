@@ -15,11 +15,14 @@ import {
   FREE_DAILY_PULLS,
   recruitCost,
 } from '../engine/attendance';
+import { STAR_COST, TOKEN_FULL_MULT, TOKEN_GAIN } from '../engine/bondTokens';
 import { DUPLICATE_REFUND, PULL_COST, RATES } from '../engine/gacha';
 import { useGame, type RecruitResult } from '../store/gameStore';
 import type { GeneralDef, Rarity } from '../types';
 
 type Phase = 'idle' | 'reveal';
+
+const RULES = `매일 무료 ${FREE_DAILY_PULLS}. 1회 ${PULL_COST.single} · 10연 ${PULL_COST.ten}. 중복이면 ★+1과 인연패 🎴. ★5 이후 인연패 ${TOKEN_FULL_MULT}배, 금화 환급 SSR ${DUPLICATE_REFUND.SSR} · SR ${DUPLICATE_REFUND.SR} · R ${DUPLICATE_REFUND.R}. 인연패는 장수 상세에서 ★에 쓴다.`;
 
 export default function Recruit() {
   const gold = useGame((s) => s.gold);
@@ -29,6 +32,7 @@ export default function Recruit() {
   const claimAttendance = useGame((s) => s.claimAttendance);
   const totalPulls = useGame((s) => s.totalPulls);
   const freePulls = useGame((s) => s.freePulls);
+  const tokens = useGame((s) => s.bondTokens);
   const attendDay = useGame((s) => s.attendDay);
   const attendStreak = useGame((s) => s.attendStreak);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -133,6 +137,7 @@ export default function Recruit() {
 
       <div className="flex flex-wrap gap-1 text-[10px] font-bold">
         <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-amber-200">무료 {freePulls}</span>
+        <span className="tabular rounded bg-stone-800 px-1.5 py-0.5">🎴 인연패 {tokens.toLocaleString()}</span>
         <span className="rounded bg-stone-800 px-1.5 py-0.5">SSR {Math.round(RATES.SSR * 100)}% · SR {Math.round(RATES.SR * 100)}% · R {Math.round(RATES.R * 100)}%</span>
         <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-violet-200">10연 SR확정</span>
       </div>
@@ -160,7 +165,7 @@ export default function Recruit() {
 
       {!land && (
         <div>
-          <div className="mb-1 flex items-center gap-1 font-serif text-sm font-black">확률 <Hint text={`매일 무료 ${FREE_DAILY_PULLS}. 1회 ${PULL_COST.single} · 10연 ${PULL_COST.ten}. ★5 이후 환급 SSR ${DUPLICATE_REFUND.SSR} · SR ${DUPLICATE_REFUND.SR} · R ${DUPLICATE_REFUND.R}.`} /></div>
+          <div className="mb-1 flex items-center gap-1 font-serif text-sm font-black">확률 <Hint text={RULES} /></div>
           <RatesBody />
         </div>
       )}
@@ -199,6 +204,7 @@ export default function Recruit() {
                 {spentGold > 0 && `금화 -${spentGold}`}
                 {spentFree === 0 && spentGold === 0 && '무료'}
                 {results.some((r) => r.refund) && ` · 중복 환급 +${results.reduce((n, r) => n + r.refund, 0)}`}
+                {results.some((r) => r.tokens) && ` · 🎴 인연패 +${results.reduce((n, r) => n + r.tokens, 0)}`}
               </p>
               {!allOpen && (
                 <button type="button" onClick={openAll}
@@ -250,7 +256,7 @@ export default function Recruit() {
   if (land) {
     return (
       <div className="grid h-full min-h-0 grid-cols-2 gap-2 overflow-hidden">
-        <div className="flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden">
+        <div className="flex min-h-0 min-w-0 flex-col gap-1.5 overflow-y-auto">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="font-serif text-base font-black text-[#2C221E]">장수 등용</h2>
             <span className="shrink-0 text-xs font-bold text-stone-200">
@@ -287,7 +293,7 @@ export default function Recruit() {
               <Gift size={17} /> {attend.canClaim ? `출석 · 무료 +${attend.reward}` : '출석 완료'}
             </Btn>
           </PcPanel>
-          <PcPanel title={<span className="inline-flex items-center gap-1.5">확률 <Hint text={`매일 무료 ${FREE_DAILY_PULLS}. 1회 ${PULL_COST.single} · 10연 ${PULL_COST.ten}. ★5 이후 환급 SSR ${DUPLICATE_REFUND.SSR} · SR ${DUPLICATE_REFUND.SR} · R ${DUPLICATE_REFUND.R}.`} /></span>}
+          <PcPanel title={<span className="inline-flex items-center gap-1.5">확률 <Hint text={RULES} /></span>}
             className="[&>div]:overflow-visible">
             <RatesBody />
           </PcPanel>
@@ -296,6 +302,7 @@ export default function Recruit() {
           <div className="flex items-center gap-3">
             <div className="pc-res"><i>도감</i><b className="tabular">{ownedCount}/{RECRUITABLE.length}</b></div>
             <div className="pc-res pc-res-gold"><i>무료</i><b className="tabular">{freePulls}</b></div>
+            <div className="pc-res"><i>🎴 인연패</i><b className="tabular">{tokens.toLocaleString()}</b></div>
             <div className="pc-res"><i>누적</i><b className="tabular">{totalPulls.toLocaleString()}</b></div>
           </div>
           <div className="flex gap-5">
@@ -333,7 +340,7 @@ function Missive({
   const { def } = result;
   const faction = FACTION[def.faction];
   const grand = def.rarity === 'SSR';
-  const note = result.isNew ? '' : result.refund ? `환급 +${result.refund}` : `돌파 ★${result.stars}`;
+  const note = result.isNew ? '' : `${result.refund ? `금+${result.refund}` : `★${result.stars}`} 🎴+${result.tokens}`;
   return (
     <button
       type="button"
@@ -358,8 +365,8 @@ function Missive({
             <span className={cn('mt-1 block truncate text-center font-serif font-black', solo ? 'text-lg' : 'text-sm')}>{def.name}</span>
             <span className="block h-4 truncate text-center text-[10px] text-[#6b6258]">{def.title}</span>
             <span className="block h-4 truncate text-center font-serif text-[11px] font-bold">【{def.skill.name}】</span>
-            <span className="mt-auto flex h-9 items-end justify-between gap-1">
-              <span className="truncate text-[10px] text-[#8A6230]">{note}</span>
+            <span className="mt-auto flex h-9 items-end justify-between gap-1 land:h-auto land:flex-col land:items-center">
+              <span className="truncate text-[10px] font-bold text-[#8A6230] land:max-w-full land:text-[9px]">{note}</span>
               {open && <span className="stamp">{result.isNew ? '신규' : '중복'}</span>}
             </span>
           </span>
@@ -411,6 +418,8 @@ function RatesBody() {
             <div className={cn('font-black', r === 'SSR' ? 'text-[#F0D48A]' : r === 'SR' ? 'text-[#C4B5FD]' : 'text-[#E8DCC8]')}>{r}</div>
             <div className="tabular font-bold text-[#F5EAD8]">{Math.round(RATES[r] * 100)}%</div>
             <div className="text-[10px] text-[#D4C4A8]">{RECRUITABLE.filter((g) => g.rarity === r).length}명</div>
+            <div className="tabular mt-1 border-t border-[#C89D54]/35 pt-1 text-[10px] font-bold text-[#D4C4A8]">중복 🎴 +{TOKEN_GAIN[r]}</div>
+            <div className="tabular text-[10px] font-bold text-[#D4C4A8]">★+1 🎴 {STAR_COST[r]}</div>
           </div>
         ))}
       </div>
