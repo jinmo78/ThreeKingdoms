@@ -23,6 +23,22 @@ export function trainCeiling(cleared: Record<string, number>, conquestBest: numb
   return top;
 }
 
+/** 한도를 올려 줄 가장 가까운 승리. 성을 다 따기 전에는 성, 그 뒤에는 토벌 층. 더 오를 한도가 없으면 null */
+export function nextCeiling(cleared: Record<string, number>, conquestBest: number): { stage?: string; floor?: number; level: number } | null {
+  const now = trainCeiling(cleared, conquestBest);
+  if (now >= LEVEL_CAP.SSR) return null;
+  for (const s of STAGES) {
+    if ((cleared[s.id] ?? 0) > 0) continue;
+    const level = trainCeiling({ ...cleared, [s.id]: 1 }, conquestBest);
+    if (level > now) return { stage: s.id, level };
+  }
+  for (let floor = conquestBest + 1; floor <= UNIFY_FLOOR; floor++) {
+    const level = trainCeiling(cleared, floor);
+    if (level > now) return { floor, level };
+  }
+  return null;
+}
+
 export interface TrainPlan { to: number; gold: number }
 
 /** steps만큼(한도·등급 상한까지) 올리는 비용. 더 올릴 수 없으면 null */

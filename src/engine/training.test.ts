@@ -3,7 +3,7 @@ import { STAGES } from '../data/stages';
 import { useGame } from '../store/gameStore';
 import { freshSave } from '../store/saveData';
 import { conquestFloor, floorLevel } from './conquest';
-import { trainCeiling, trainPlan } from './training';
+import { nextCeiling, trainCeiling, trainPlan } from './training';
 
 const all = Object.fromEntries(STAGES.map((s) => [s.id, 1]));
 
@@ -19,6 +19,20 @@ describe('훈련', () => {
     expect(trainCeiling(all, 99)).toBeLessThan(150);
     expect(trainCeiling(all, 100)).toBe(150);
     for (const f of [1, 5, 57, 100, 101]) expect(floorLevel(f)).toBe(conquestFloor(f).level);
+  });
+
+  it('다음 한도는 실제로 한도가 오르는 가장 가까운 승리를 가리킨다', () => {
+    // 57층(73)은 지금 한도와 같아 오르지 않고 58층에서 오른다
+    expect(nextCeiling(all, 56)).toEqual({ floor: 58, level: 74 });
+    expect(nextCeiling(all, 99)).toEqual({ floor: 100, level: 150 });
+    expect(nextCeiling(all, 100)).toBeNull();
+    // 1-1의 적은 Lv.1이라 이겨도 오르지 않는다
+    expect(nextCeiling({}, 0)?.stage).toBe('1-2');
+    for (let best = 0; best < 100; best++) {
+      const next = nextCeiling(all, best)!;
+      expect(trainCeiling(all, next.floor! - 1)).toBe(trainCeiling(all, best));
+      expect(trainCeiling(all, next.floor!)).toBe(next.level);
+    }
   });
 
   it('남은 경험치만큼만 받고 등급 상한과 한도에서 멈춘다', () => {

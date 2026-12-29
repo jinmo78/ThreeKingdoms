@@ -9,7 +9,7 @@ import type { ActiveSynergy, SynergyResult } from '../engine/synergy';
 import { gearSkill, gearStats, type GearBag } from '../engine/gear';
 import { effectiveStats, expToNext, maxLevel, MAX_STARS, PROMOTE_COST, promoteTarget, shownRarity, type UnitProfile } from '../engine/unit';
 import { STAR_COST } from '../engine/bondTokens';
-import { trainCeiling, trainPlan } from '../engine/training';
+import { nextCeiling, trainCeiling, trainPlan } from '../engine/training';
 import { EquippedGear } from './GearPanel';
 import { useGame } from '../store/gameStore';
 import type { GeneralDef, OwnedGeneral, Stats } from '../types';
@@ -275,6 +275,7 @@ export function GeneralDetail({ def, owned, onClose }: { def: GeneralDef; owned?
   const skillAdd = wornSkill(owned, gearBag);
   const cap = maxLevel(rank);
   const ceiling = trainCeiling(cleared, conquestBest);
+  const next = nextCeiling(cleared, conquestBest);
   const plans = owned ? [1, 10].flatMap((steps) => { const plan = trainPlan(owned, rank, ceiling, steps); return plan ? [{ steps, ...plan }] : []; })
     .filter((p, i, all) => i === 0 || p.to > all[0].to) : [];
   const ready = !!owned && !!target && owned.level >= cap && owned.stars >= MAX_STARS;
@@ -350,7 +351,7 @@ export function GeneralDetail({ def, owned, onClose }: { def: GeneralDef; owned?
           {/* 한도에 닿아도 자리를 비우지 않는다. 아래 ★ 단추가 올라오면 이어 누르다 인연패를 쓰게 된다 */}
           {plans.length === 0 ? (
             <div className="mt-2 flex min-h-11 items-center justify-center rounded-lg border border-[#E2B866]/60 text-sm font-black text-amber-300">
-              {owned.level >= cap ? `만렙 Lv.${cap}` : '훈련 완료'}
+              {owned.level >= cap ? `만렙 Lv.${cap}` : `지금 한도 Lv.${ceiling}`}
             </div>
           ) : (
             <div className="mt-2 grid auto-cols-fr grid-flow-col gap-2">
@@ -364,7 +365,7 @@ export function GeneralDetail({ def, owned, onClose }: { def: GeneralDef; owned?
             </div>
           )}
           {owned.level < cap && ceiling < cap && (
-            <div className="mt-1 text-[10px] text-stone-400">훈련 한도 Lv.{ceiling} · {(cleared['4-3'] ?? 0) > 0 ? '토벌전' : '원정'} 승리로 상승</div>
+            <div className="mt-1 text-[10px] text-stone-400">훈련 한도 Lv.{ceiling}{next && ` · ${next.stage ? `원정 ${next.stage}` : `토벌전 ${next.floor}층`} 승리 → Lv.${Math.min(next.level, cap)}`}</div>
           )}
           <div className="mt-1 flex items-center gap-1 text-[10px] text-stone-400">★{owned.stars}/{MAX_STARS} · 중복 +4%{steps > 0 ? ` · ${def.rarity}→${rank}` : ''} <Hint text="중복 또는 인연패로 ★ · +4% · 최대 ★5. 품계 시 Lv1." /></div>
           {owned.stars < MAX_STARS && (
