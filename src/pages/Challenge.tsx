@@ -302,8 +302,8 @@ function Conquest({ slips }: { slips?: Slip[] }) {
             <div key={k} className="rounded-md bg-stone-950/70 py-2"><div className="text-xs text-stone-400">{k}</div><b className="tabular text-lg">{v}</b></div>
           ))}
         </div>
-        <CounterFormationButton enemies={floor.enemies} unlocked={failFloor === floor.floor} lockedNote="이 층에서 1회 패배 후 개방" className="w-full" />
-        <p className="text-center text-xs text-stone-300">패배 시 금화 10% · 경험 30%</p>
+        <CounterFormationButton omen enemies={floor.enemies} unlocked={failFloor === floor.floor} lockedNote="이 층에서 1회 패배 후 개방" className="w-full" />
+        <p className="text-center text-xs text-stone-300">전투 중 군령 · 패배 시 금화 10% · 경험 30%</p>
         <div className="space-y-1.5">
           <div className="text-sm font-bold text-stone-300">다음 층</div>
           {upcoming.map((u) => (
@@ -343,13 +343,14 @@ function Conquest({ slips }: { slips?: Slip[] }) {
               {!land && <TroopAdviceBox enemy={enemyProf} mine={mine} />}
               <PowerCompare mine={sumPower(mine)} enemy={sumPower(enemyProf)} />
               <CounterFormationButton
-                enemies={floor.enemies}
+                omen enemies={floor.enemies}
                 unlocked={failFloor === floor.floor}
                 lockedNote="이 층에서 1회 패배 후 개방"
                 className="w-full"
               />
               <div className="flex flex-wrap gap-1 text-[10px] font-bold">
                 {floor.boss && <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-300">{floor.floor}층 정예</span>}
+                <span className="rounded bg-stone-800 px-1.5 py-0.5 font-bold text-stone-100">전투 중 군령</span>
                 <span className="rounded bg-stone-800 px-1.5 py-0.5 font-bold text-stone-100">패배 금 10% · 경험 30%</span>
               </div>
             </div>
@@ -381,7 +382,7 @@ function Conquest({ slips }: { slips?: Slip[] }) {
           </Btn>
           <PowerCompare mine={sumPower(mine)} enemy={sumPower(enemyProf)} />
           <CounterFormationButton
-            enemies={floor.enemies}
+            omen enemies={floor.enemies}
             unlocked={failFloor === floor.floor}
             lockedNote="이 층에서 1회 패배 후 개방"
             size="sm"

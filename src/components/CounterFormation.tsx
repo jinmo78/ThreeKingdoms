@@ -17,8 +17,8 @@ type Phase =
   | { kind: 'running'; ratio: number; best: number }
   | { kind: 'done'; result: CounterResult; refunded: boolean };
 
-export function CounterFormationButton({ enemies, unlocked, lockedNote, className, size = 'md' }: {
-  enemies: EnemyUnit[]; unlocked: boolean; lockedNote?: string; className?: string; size?: 'sm' | 'md';
+export function CounterFormationButton({ enemies, unlocked, lockedNote, className, size = 'md', omen }: {
+  enemies: EnemyUnit[]; unlocked: boolean; lockedNote?: string; className?: string; size?: 'sm' | 'md'; omen?: boolean;
 }) {
   const cleared = unlocked;
   const gold = useGame((s) => s.gold);
@@ -66,7 +66,7 @@ export function CounterFormationButton({ enemies, unlocked, lockedNote, classNam
       w.terminate();
       workerRef.current = null;
     };
-    w.postMessage({ roster, formation, enemies, gear, budgetMs: 3000 });
+    w.postMessage({ roster, formation, enemies, gear, budgetMs: 3000, omen });
   }
 
   function close() {

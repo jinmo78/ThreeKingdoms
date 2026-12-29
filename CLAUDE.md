@@ -53,6 +53,12 @@
 - 로드맵: 5 AI 군주 · 비동기 대전
 - UI 규칙(2026-11-17): 긴 목록은 `HSlide`(ui.tsx, 가로 슬라이드 · PC 화살표/폰 스와이프) 사용. 모바일 군령 시트(`Briefing`)는 처음엔 닫힘 + ✕ 버튼, 출정 버튼은 시트 맨 위 고정. 지도 틀(`.war-map`)은 `overflow-clip`이라 `scrollIntoView` 금지(`window.scrollTo` 사용)
 
+## 전투 중 군령 (시험판, 2026-12-29)
+- 토벌전에만 있음. 집중·방어·전법 + 적장 큰 전법 예고. 규칙·수치·승률표는 `docs/GAME_DESIGN_SPEC.md` 9.4
+- 군령을 내리면 같은 시드로 `simulateBattle`을 다시 돌린다(`issueOrder`). 군령 이전 기록이 바뀌면 화면이 어긋나므로 `orders.test.ts`를 깨지 말 것
+- 토벌 보상은 시작이 아니라 전투가 끝날 때 `settleConquest`가 한 번 준다
+- 반응이 좋으면 원정으로 확대, 그다음 후보: 성마다 다른 공략법 → 일기토 → 천하 유람(로그라이크)
+
 ## 폰 가로 모드 (2026-11-18, 1단계)
 - 조건: 가로 + 높이 500px 이하. CSS는 `land:` 변형(index.css `@custom-variant`), JS는 `useLandscape()`(ui.tsx) — 두 조건은 항상 같게 유지
 - 가로면 `App.tsx`의 `LandShell`로 전환 (패도식 HUD, 2026-11-18): 스크롤 없이 한 화면에 24성이 전부 보이는 `LandMap`(Campaign.tsx) + 그 위에 HUD. 위 얇은 반투명 바(가운데에 영지 요약 한 줄 `DomainBar compact`), 오른쪽 메뉴 버튼 열(편성·도전·등용·장수록 → `Modal wide`), 좌하단 드롭 필터, 행군 목록, 성을 누르면 군령 패널이 떠오름(✕로 닫기, 5장 이후 성이면 왼쪽에 떠서 성을 안 가림). 세로는 기존 UI 그대로

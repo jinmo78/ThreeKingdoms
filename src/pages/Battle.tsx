@@ -3,18 +3,19 @@ import { ChevronRight, FastForward, RotateCcw, ScrollText, SkipForward, Swords, 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { AudioSettingsButton } from '../components/AudioGate';
 import { GeneralToken } from '../components/General';
+import { OrderBar } from '../components/OrderBar';
 import { sceneUrl } from '../components/PageHero';
 import { Btn, cn, useLandscape, usePc } from '../components/ui';
 import { GENERAL_MAP } from '../data/generals';
 import { TROOP, UNIT_TINT } from '../data/meta';
 import { nextStage } from '../data/stages';
-import type { BattleEvent, Side } from '../engine/battle';
+import type { BattleEvent, OrderKind, Side } from '../engine/battle';
 import { shownRarity, type UnitProfile } from '../engine/unit';
 import { useGame, type BattleReward } from '../store/gameStore';
 import type { GeneralDef } from '../types';
 
 const DELAY: Record<BattleEvent['kind'], number> = {
-  start: 900, attack: 560, skill: 1400, chain: 1450, rout: 700, end: 400,
+  start: 900, attack: 560, skill: 1400, chain: 1450, rout: 700, end: 400, order: 900, omen: 1500, break: 1200,
 };
 
 export default function BattlePage() {
@@ -23,19 +24,29 @@ export default function BattlePage() {
   const startMarch = useGame((s) => s.startMarch);
   const startPractice = useGame((s) => s.startPractice);
   const startConquest = useGame((s) => s.startConquest);
+  const issueOrder = useGame((s) => s.issueOrder);
+  const settleConquest = useGame((s) => s.settleConquest);
   const setView = useGame((s) => s.setView);
+  const pc = usePc();
   const land = useLandscape();
   const [idx, setIdx] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [rawLog, setRawLog] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
-  const [seenBattle, setSeenBattle] = useState(battle);
+  /** 대상을 고르는 중인 군령 · 넘긴 예고의 기록 번호 */
+  const [pick, setPick] = useState<OrderKind | null>(null);
+  const [passed, setPassed] = useState(-1);
+  // 군령을 내리면 battle이 새로 계산된다. 같은 전투(시드)면 보던 곳에서 이어 간다
+  const battleKey = battle?.live?.seed ?? battle;
+  const [seenBattle, setSeenBattle] = useState(battleKey);
   const logRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLDivElement>(null);
 
-  if (battle !== seenBattle) {
-    setSeenBattle(battle);
+  if (battleKey !== seenBattle) {
+    setSeenBattle(battleKey);
     setIdx(0);
+    setPick(null);
+    setPassed(-1);
     setLogOpen(false);
   }
 
@@ -43,11 +54,24 @@ export default function BattlePage() {
   const ev = events[Math.min(idx, events.length - 1)];
   const done = idx >= events.length - 1;
 
+  const live = battle?.live;
+  // 아직 전장에 닿지 않은 군령은 남은 수에서 미리 뺀다
+  const heard = useMemo(() => events.slice(0, idx + 1).filter((e) => e.kind === 'order').length, [events, idx]);
+  const waiting = (live?.orders.length ?? 0) - heard;
+  const points = Math.max(0, (ev?.live?.points ?? 0) - waiting);
+  // 적장이 큰 전법을 예고하면 군령을 내리거나 넘길 때까지 멈춘다
+  const holding = !!live && !done && ev?.kind === 'omen' && points > 0 && passed !== ev.id && waiting === 0;
+  const paused = holding || pick !== null;
+
   useEffect(() => {
-    if (!battle || done) return;
+    if (done && live && !live.settled) settleConquest();
+  }, [done, live, settleConquest]);
+
+  useEffect(() => {
+    if (!battle || done || paused) return;
     const t = setTimeout(() => setIdx((i) => i + 1), DELAY[ev.kind] / speed);
     return () => clearTimeout(t);
-  }, [idx, speed, battle, done, ev]);
+  }, [idx, speed, battle, done, ev, paused]);
 
   useEffect(() => {
     if (logOpen) logRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -84,8 +108,37 @@ export default function BattlePage() {
     : mode === 'stage' && next ? () => { closeBattle(); startMarch(next.id); }
       : mode === 'conquest' ? () => { startConquest(); } : undefined;
   const nextTitle = mode === 'stage' ? next?.title : mode === 'conquest' ? `${(battle.floor ?? 0) + 1}층` : undefined;
-  const showCutin = ev.kind === 'skill' || ev.kind === 'chain';
+  // 대상을 고르는 동안은 연출을 걷어 부대가 보이게 한다
+  const showCutin = (ev.kind === 'skill' || ev.kind === 'chain') && !pick;
   const showSideLog = !land || logOpen;
+  const notice = ev.kind === 'omen' || ev.kind === 'order' || ev.kind === 'break';
+
+  const aliveIdx = (side: Side) => ev.hp[side].flatMap((hp, i) => (hp > 0 ? [i] : []));
+  const omen = ev.live?.omen;
+  const canOrder = !!live && !done && points > 0;
+  const can = { focus: canOrder, rally: canOrder, guard: canOrder && !!omen && !ev.live?.guard && waiting === 0 };
+  const send = (kind: OrderKind, target?: number) => {
+    const heeded = issueOrder({ kind, at: ev.id, target });
+    setPick(null);
+    setPassed(ev.id);
+    // 예고에 멈춰 있었다면 기다리지 않고 바로 군령을 보여 준다
+    if (heeded && holding) setIdx(idx + 1);
+  };
+  const onOrder = (kind: OrderKind) => {
+    if (kind === 'guard') return send('guard');
+    // 예고 중의 집중은 전법을 끊으러 적장에게 간다
+    if (kind === 'focus' && omen) return send('focus', omen.idx);
+    const targets = aliveIdx(kind === 'focus' ? 1 : 0);
+    if (targets.length === 1) return send(kind, targets[0]);
+    setPick(pick === kind ? null : kind);
+  };
+  const orderBar = live && (
+    <OrderBar
+      layout={pc ? 'panel' : land ? 'side' : 'bottom'}
+      points={points} can={can} pick={pick} holding={holding} onOrder={onOrder}
+      onPass={() => { if (pick) setPick(null); else setPassed(ev.id); }}
+    />
+  );
 
   return (
     <div
@@ -103,7 +156,7 @@ export default function BattlePage() {
             <Btn size="sm" variant="ghost" onClick={() => setSpeed((s) => (s === 1 ? 2 : s === 2 ? 4 : 1))}>
               <FastForward size={13} /> ×{speed}
             </Btn>
-            <Btn size="sm" variant="ghost" onClick={() => setIdx(events.length - 1)}>
+            <Btn size="sm" variant="ghost" onClick={() => { setPick(null); setIdx(events.length - 1); }}>
               <SkipForward size={13} /> 건너뛰기
             </Btn>
           </div>
@@ -128,43 +181,60 @@ export default function BattlePage() {
       <div className={cn(
         'relative flex min-h-0 flex-1 flex-col',
         showSideLog && 'lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[minmax(0,1fr)]',
+        live && pc && 'pc:grid-rows-[minmax(0,1fr)_auto]',
         showSideLog && land && 'land:grid land:grid-cols-[minmax(0,1fr)_12rem] land:grid-rows-[minmax(0,1fr)]',
       )}>
-        {/* 전장 — 항상 남은 높이를 채움 */}
-        <div className="battle-stage relative min-h-0 flex-1 overflow-hidden bg-[#DCD0B8]">
+        {/* 전장 — 항상 남은 높이를 채움. 군령 버튼은 폰 세로면 아래, 가로면 왼쪽 */}
+        <div className={cn('flex min-h-0 min-w-0 flex-1', land ? 'flex-row-reverse' : 'flex-col', live && pc && 'row-span-2')}>
+        <div className="battle-stage relative min-h-0 min-w-0 flex-1 overflow-hidden bg-[#DCD0B8]">
           <img src={sceneUrl('scene-campaign.webp')} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-75" />
           <div className="pointer-events-none battle-veil absolute inset-0 bg-[#DCD0B8]/45" />
 
-          <div ref={fieldRef} className="relative flex h-full min-h-0 flex-col items-stretch justify-center gap-3 p-3 sm:gap-5 sm:p-4 lg:gap-8 land:justify-evenly land:gap-1 land:p-1 max-sm:portrait:justify-evenly max-sm:portrait:gap-1 max-sm:portrait:p-2 max-sm:portrait:pb-20">
+          <div ref={fieldRef} className="relative flex h-full min-h-0 flex-col items-stretch justify-center gap-3 p-3 sm:gap-5 sm:p-4 lg:gap-8 land:justify-evenly land:gap-1 land:p-1 max-sm:portrait:justify-evenly max-sm:portrait:gap-1 max-sm:portrait:p-2 max-sm:portrait:pb-20"
+            style={live && !land && !pc ? { paddingBottom: '2.5rem' } : undefined}
+          >
             {showCutin && (
               <SkillCutin key={ev.id} ev={ev} units={result.units} />
             )}
 
-            <SideRow side={1} units={result.units[1]} ev={ev} events={events} idx={idx} cinematic={speed === 1} speed={speed} label="적군" />
+            <SideRow side={1} units={result.units[1]} ev={ev} events={events} idx={idx} cinematic={speed === 1} speed={speed} label="적군"
+              onPick={pick === 'focus' ? (i) => send('focus', i) : undefined} />
 
             <div className="relative z-[2] flex min-h-6 flex-none items-center justify-center land:h-5 land:min-h-0">
               {/* 가로: 부대 카드를 가리지 않게 최근 기록 한 줄만 빈 자리에 */}
-              {land && !logOpen && !done && !showCutin && ev.kind !== 'start' && ticker[0] && (
+              {land && !logOpen && !done && !showCutin && !notice && !pick && ev.kind !== 'start' && ticker[0] && (
                 <div key={`log-${ticker[0].id}`} className="animate-slide-in absolute left-1 max-w-[38%] truncate rounded bg-[#EFE6D5]/90 px-2 text-[11px] leading-5 text-[#2C221E]">{briefLog(ticker[0])}</div>
               )}
-              {!showCutin && (ev.kind === 'start'
+              {!showCutin && (pick || notice) ? (
+                <div
+                  key={pick ? `pick-${pick}` : `notice-${ev.id}`}
+                  role="status"
+                  className={cn(
+                    'animate-pop-in truncate rounded-full px-3 py-0.5 font-serif text-sm font-black sm:text-lg land:py-0 land:text-sm land:leading-5',
+                    pick || ev.kind === 'order' ? 'bg-[#3A2C22] text-[#FBE3A2]' : ev.kind === 'omen' ? 'bg-[#8e2a22] text-[#FFF6E4]' : 'bg-[#1F573F] text-[#FFF6E4]',
+                  )}
+                >
+                  {pick ? (pick === 'focus' ? '집중할 적 선택' : '전법 쓸 부대 선택') : noticeText(ev)}
+                </div>
+              ) : !showCutin && (ev.kind === 'start'
                 ? <div key={ev.id} className="animate-banner font-serif text-2xl font-black text-[#2C221E] land:text-lg land:leading-none">전투 개시</div>
                 : <Swords size={26} className="text-[#E2B866] land:h-5 land:w-5" />)}
               {showCutin && <div className="h-px w-2/3 max-w-md bg-gradient-to-r from-transparent via-[#E2B866]/80 to-transparent" />}
             </div>
 
-            <SideRow side={0} units={result.units[0]} ev={ev} events={events} idx={idx} cinematic={speed === 1} speed={speed} label="아군" />
+            <SideRow side={0} units={result.units[0]} ev={ev} events={events} idx={idx} cinematic={speed === 1} speed={speed} label="아군"
+              onPick={pick === 'rally' ? (i) => send('rally', i) : undefined} />
 
             {/* 좌하단 미니 로그 티커 (폰 세로는 위 pb-20이 자리를 비워 둔다) */}
             {!done && !land && (
               <div data-ticker className="pointer-events-none absolute bottom-2 left-2 z-20 pc:hidden w-[min(18rem,58%)] space-y-0.5 rounded-lg bg-[#EFE6D5]/90 px-2.5 py-1.5 text-xs leading-snug text-[#2C221E] backdrop-blur-sm">
-                {ticker.map((e) => (
+                {(live ? ticker.slice(0, 1) : ticker).map((e) => (
                   <div key={e.id} className="animate-slide-in truncate opacity-90">{briefLog(e)}</div>
                 ))}
               </div>
             )}
 
-            {done && (
+            {done && (!live || live.settled) && (
               <ResultOverlay
                 win={result.win}
                 reward={reward}
@@ -181,6 +251,8 @@ export default function BattlePage() {
               />
             )}
           </div>
+        </div>
+          {!pc && orderBar}
         </div>
 
         {/* 기록 패널 — 세로: 아래/옆, 가로: 토글로만 */}
@@ -208,9 +280,17 @@ export default function BattlePage() {
             ))}
           </div>
         )}
+        {pc && orderBar}
       </div>
     </div>
   );
+}
+
+/** 전장 가운데 띠에 띄우는 군령 · 예고 · 저지 문구 */
+function noticeText(e: BattleEvent) {
+  if (e.kind === 'omen') return `⚠ ${e.caster} 【${e.skill}】 준비`;
+  if (e.kind === 'break') return '전법 저지!';
+  return e.order === 'focus' ? '🎯 집중 공격' : e.order === 'guard' ? '🛡️ 전군 방어' : '⚡ 전법 발동';
 }
 
 function briefLog(e: BattleEvent) {
@@ -220,6 +300,7 @@ function briefLog(e: BattleEvent) {
   if (e.kind === 'rout') return '궤멸';
   if (e.kind === 'start') return '개시';
   if (e.kind === 'end') return '종료';
+  if (e.kind === 'omen' || e.kind === 'order' || e.kind === 'break') return noticeText(e);
   return e.text;
 }
 
@@ -239,7 +320,8 @@ function LogLine({ e, raw }: { e: BattleEvent; raw: boolean }) {
     );
   }
   const calm = e.kind === 'rout' ? 'text-[#8a8178] line-through decoration-[#B8332A]/50'
-    : e.kind === 'end' || e.kind === 'start' ? 'font-bold'
+    : e.kind === 'omen' ? 'font-bold text-red-300'
+    : e.kind === 'end' || e.kind === 'start' || e.kind === 'order' || e.kind === 'break' ? 'font-bold'
       : 'text-[#6E5D4F]';
   return <div className={cn('animate-slide-in leading-snug', calm)}>{text}</div>;
 }
@@ -351,9 +433,11 @@ function FloatingDamage({
 }
 
 function SideRow({
-  side, units, ev, events, idx, cinematic, speed, label,
+  side, units, ev, events, idx, cinematic, speed, label, onPick,
 }: {
   side: Side; units: UnitProfile[]; ev: BattleEvent; events: BattleEvent[]; idx: number; cinematic: boolean; speed: number; label: string;
+  /** 군령 대상을 고르는 중이면 부대를 누를 수 있다 */
+  onPick?: (idx: number) => void;
 }) {
   const land = useLandscape();
   const pc = usePc();
@@ -378,6 +462,8 @@ function SideRow({
           const justRouted = cinematic && ev.kind === 'rout' && ev.actor?.side === side && ev.actor.idx === i;
           const legacyFade = !cinematic && routed;
           const casting = acting && (ev.kind === 'skill' || ev.kind === 'chain');
+          const omen = side === 1 && ev.live?.omen?.idx === i ? ev.live.omen : undefined;
+          const mark = side === 1 ? (ev.live?.focus?.idx === i && !routed ? '🎯' : '') : ev.live?.guard && !routed ? '🛡️' : '';
           const emphasis = ev.kind === 'chain' ? 'chain' : ev.kind === 'skill' ? 'skill' : 'normal';
           return (
             <div
@@ -398,11 +484,19 @@ function SideRow({
                   hit?.kind === 'dmg' && 'animate-shake',
                 )}
               >
+                {omen ? (
+                  // 예고 중인 적장: 이름 자리에 저지 진행도를 보여 준다 (카드 높이는 그대로)
+                  <div className="relative overflow-hidden rounded bg-[#3A1410] text-center text-[#FFF6E4]">
+                    <div className="absolute inset-y-0 left-0 bg-[#C98A1E]" style={{ width: `${Math.min(100, (omen.got / omen.need) * 100)}%` }} />
+                    <span className="relative whitespace-nowrap text-sm font-bold leading-6 sm:text-base sm:leading-7 land:text-xs land:leading-5">⚠ 저지 {Math.min(100, Math.round((omen.got / omen.need) * 100))}%</span>
+                  </div>
+                ) : (
                 <div className="flex items-center justify-center gap-1.5 land:leading-5 max-sm:portrait:gap-1">
                   <span className="text-base sm:text-lg land:text-sm land:leading-5">{TROOP[u.troop].emoji}</span>
                   {side === 0 && <span className={cn('text-xs font-black sm:text-sm', UNIT_TINT[i]?.title)}>{i + 1}</span>}
                   <span className="truncate text-sm font-bold text-[#2C221E] sm:text-base land:text-sm land:leading-5">{u.name.replace(/ 부대$/, '')}</span>
                 </div>
+                )}
                 <div className={cn(
                   'mt-2 grid grid-cols-3 justify-items-center gap-1 sm:grid-cols-6 land:mt-1 land:grid-cols-6',
                   pc && 'pc-battle-slots',
@@ -443,6 +537,15 @@ function SideRow({
                 <div className={cn('absolute inset-0 flex items-center justify-center', justRouted && 'animate-rout-pop')}>
                   <span className="seal px-1.5 py-2 font-serif text-sm tracking-widest">패퇴</span>
                 </div>
+              )}
+              {mark && <span aria-hidden className="absolute -right-1 -top-2 z-10 text-base land:text-sm">{mark}</span>}
+              {onPick && !routed && (
+                <button
+                  type="button"
+                  aria-label={`${u.name.replace(/ 부대$/, '')} 선택`}
+                  onClick={() => onPick(i)}
+                  className="absolute -inset-0.5 z-20 animate-pulse rounded-2xl border-4 border-[#F5B82E] land:rounded-xl"
+                />
               )}
               {hit && (
                 <FloatingDamage

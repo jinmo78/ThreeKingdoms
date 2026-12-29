@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { GEAR_MAP, conquestGearId, stageGearId } from '../data/gear';
 import { isUnlocked, STAGE_MAP, STAGES, stageIndex } from '../data/stages';
-import { simulateBattle, type BattleResult } from '../engine/battle';
+import { simulateBattle, type BattleOrder, type BattleResult } from '../engine/battle';
 import { autoFormation } from '../engine/autoFormation';
 import { PRESET_LIMIT, formationGold } from '../engine/formationBook';
 import { attendancePreview, recruitCost, todayKey, withDailyFreeGrant } from '../engine/attendance';
@@ -26,7 +26,7 @@ import { CASTLE_MAX_LEVEL, accrued, newCastle, upgradeCost } from '../engine/dom
 import {
   GARRISON_RECOVER_MS, MAX_MARCHES, MIN_SORTIE, type March, SQUAD_RECOVER_MS, clearGarrison, garrisonKey, marchMs, pruneWounds, ratioOf, squadKey, withRatio,
 } from '../engine/siege';
-import { expToNext, maxLevel, MAX_STARS, PROMOTE_COST, promoteTarget, shownRarity } from '../engine/unit';
+import { expToNext, maxLevel, MAX_STARS, PROMOTE_COST, promoteTarget, shownRarity, type UnitProfile } from '../engine/unit';
 import {
   appendThreatReport, applyThreatResult, ensureThreats, lordArmy, lordById,
   type LordThreat, type ThreatReport,
@@ -88,6 +88,11 @@ export interface ActiveBattle {
   result: BattleResult;
   /** 모의전은 null */
   reward: BattleReward | null;
+  /**
+   * 토벌전: 전투 중 군령. 군령을 내릴 때마다 같은 시드로 결과를 다시 계산하고, 보상은 전투가 끝날 때 한 번 준다.
+   * 저장하지 않으므로 도중에 새로고침하면 그 전투는 없던 일이 된다.
+   */
+  live?: { mine: UnitProfile[]; foes: UnitProfile[]; seed: number; orders: BattleOrder[]; formation: Unit[]; settled: boolean };
   /** 원정: 공성 결과 — 점령 여부와 남은 수비대 */
   siege?: { captured: boolean; left: number; total: number };
 }
@@ -170,6 +175,10 @@ interface GameState extends SaveData {
   startPractice: (enemies: EnemyUnit[], title: string) => boolean;
   /** 천하 토벌전 다음 층 도전 */
   startConquest: () => boolean;
+  /** 토벌전 군령. 들을 수 없는 때(군령 없음 · 이미 끝난 전투)면 false */
+  issueOrder: (order: BattleOrder) => boolean;
+  /** 끝까지 본 토벌전의 보상과 기록을 확정한다. 전투마다 한 번만 */
+  settleConquest: () => void;
   /** 주의 군령 (제약 편성). 이미 받으면 null */
   startDecree: () => boolean;
   closeBattle: () => void;
@@ -716,36 +725,65 @@ export const useGame = create<GameState>()(
       },
 
       startConquest: () => {
-        const { formation, roster, gold, conquestBest, cleared, gear } = get();
+        const { formation, roster, conquestBest, cleared, gear } = get();
         if (!cleared['4-3']) return false;
         const imprint = imprintBonus(conquestBest);
         const mine = playerProfiles(formation, roster, gear, imprint);
         if (mine.length === 0) return false;
         const f = conquestFloor(conquestBest + 1);
-        const result = simulateBattle(mine, enemyUnitsToProfiles(f.enemies), randomSeed());
-        const rewardGold = result.win ? f.reward.gold : Math.round(f.reward.gold * 0.1);
-        const rewardExp = result.win ? f.reward.exp : Math.round(f.reward.exp * 0.3);
-        const { roster: nextRoster, levelUps } = grantExp(roster, formation, rewardExp);
-        const grantedGear = result.win ? grantGear(gear, conquestGearId(f.floor)) : null;
+        const foes = enemyUnitsToProfiles(f.enemies);
+        const seed = randomSeed();
         const unifyNote = f.floor === 100 ? ' · 천하통일' : f.unified ? ' · 통일 이후' : '';
         set({
-          gold: gold + rewardGold,
-          roster: nextRoster,
-          gear: grantedGear?.bag ?? gear,
-          conquestBest: result.win ? f.floor : conquestBest,
-          conquestFailFloor: result.win ? get().conquestFailFloor : f.floor,
           focusStage: 'conquest',
           battle: {
             mode: 'conquest',
             title: `천하 토벌전 ${f.floor}층`,
             subtitle: (f.boss ? '정예 혼성군' : '') + unifyNote,
             floor: f.floor,
-            enemies: f.enemies, result,
-            reward: { gold: rewardGold, exp: rewardExp, firstClear: result.win, levelUps, gear: grantedGear?.drop ?? undefined },
+            enemies: f.enemies,
+            result: simulateBattle(mine, foes, seed, undefined, { orders: [] }),
+            reward: null,
+            live: { mine, foes, seed, orders: [], formation, settled: false },
           },
           view: 'battle',
         });
         return true;
+      },
+
+      issueOrder: (order) => {
+        const { battle } = get();
+        const live = battle?.live;
+        if (!battle || !live || live.settled) return false;
+        const orders = [...live.orders, order];
+        const result = simulateBattle(live.mine, live.foes, live.seed, undefined, { orders });
+        // 이미 끝난 전투이거나 군령이 모자라 듣지 못한 군령은 버린다
+        if (result.events.filter((e) => e.kind === 'order').length !== orders.length) return false;
+        set({ battle: { ...battle, result, live: { ...live, orders } } });
+        return true;
+      },
+
+      settleConquest: () => {
+        const { battle, roster, gold, gear, conquestBest, conquestFailFloor } = get();
+        if (!battle?.live || battle.live.settled || !battle.floor) return;
+        const f = conquestFloor(battle.floor);
+        const { result, live } = battle;
+        const rewardGold = result.win ? f.reward.gold : Math.round(f.reward.gold * 0.1);
+        const rewardExp = result.win ? f.reward.exp : Math.round(f.reward.exp * 0.3);
+        const { roster: nextRoster, levelUps } = grantExp(roster, live.formation, rewardExp);
+        const grantedGear = result.win ? grantGear(gear, conquestGearId(f.floor)) : null;
+        set({
+          gold: gold + rewardGold,
+          roster: nextRoster,
+          gear: grantedGear?.bag ?? gear,
+          conquestBest: result.win ? Math.max(conquestBest, f.floor) : conquestBest,
+          conquestFailFloor: result.win ? conquestFailFloor : f.floor,
+          battle: {
+            ...battle,
+            live: { ...live, settled: true },
+            reward: { gold: rewardGold, exp: rewardExp, firstClear: result.win, levelUps, gear: grantedGear?.drop ?? undefined },
+          },
+        });
       },
 
       startDecree: () => {
