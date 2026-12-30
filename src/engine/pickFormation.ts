@@ -17,7 +17,7 @@ export function combatScore(p: UnitProfile): number {
     const reach = s.effect === 'sweep' ? 2 : s.effect === 'heal' ? 0.7 : 1;
     return base * s.power * reach * CHAIN[step] * (1 + (m.skillPower ?? 0)) * p.skillPowerMul * (step ? p.chainSkillMul : 1);
   };
-  let rate = Math.min(0.85, p.synergy.chainRate + p.chainBonus);
+  let rate = Math.max(0, Math.min(0.85, p.synergy.chainRate + p.chainBonus));
   let skill = cast(0, 0);
   let odds = 1;
   [1, 2, 3].forEach((i, k) => {
@@ -31,9 +31,10 @@ export function combatScore(p: UnitProfile): number {
   return hit * hold * p.speed * (1 + p.gaugeBonus / 800);
 }
 
-export function rankFormations(members: (UnitMember | null)[]): { id: FormationId; score: number }[] {
+/** adjust: 전장 규칙처럼 전투 직전에 부대를 바꾸는 것 */
+export function rankFormations(members: (UnitMember | null)[], adjust = (p: UnitProfile) => p): { id: FormationId; score: number }[] {
   return FORMATION_IDS
-    .map((id) => { const p = buildProfile(members, id); return { id, score: p ? combatScore(p) : 0 }; })
+    .map((id) => { const p = buildProfile(members, id); return { id, score: p ? combatScore(adjust(p)) : 0 }; })
     .sort((a, b) => b.score - a.score);
 }
 

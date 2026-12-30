@@ -1,5 +1,6 @@
 ﻿// 부대 편성 — 상대(원정 스테이지 · 천하 토벌전 · 모의전)를 골라 상성 힌트를 보며 편성
 import { useMemo, useState } from 'react';
+import { FieldBadge } from '../components/Battlefield';
 import { Desk } from '../components/Desk';
 import { FormationEditor } from '../components/FormationEditor';
 import { TroopAdviceBox } from '../components/Matchup';
@@ -39,10 +40,9 @@ export default function Formation() {
     () => (key === 'practice' ? practiceOpponent(practice.theme, practice.diff, practice.seed, avgLevel) : null),
     [key, practice, avgLevel],
   );
-  const enemyUnits = useMemo(
-    () => (key === 'practice' ? practiceOpp!.enemies : key === 'conquest' ? conquestFloor(conquestBest + 1).enemies : STAGE_MAP[key].enemies),
-    [key, practiceOpp, conquestBest],
-  );
+  const floor = useMemo(() => (key === 'conquest' ? conquestFloor(conquestBest + 1) : null), [key, conquestBest]);
+  const enemyUnits = floor?.enemies ?? (key === 'practice' ? practiceOpp!.enemies : STAGE_MAP[key].enemies);
+  const rule = floor?.field;
   const enemy = useMemo(() => enemyUnitsToProfiles(enemyUnits), [enemyUnits]);
   const land = useLandscape();
   const pc = usePc();
@@ -66,6 +66,7 @@ export default function Formation() {
         lead={pc && <div className="w-56">{opponent}</div>}
         enemy={enemy}
         omen={key === 'conquest'}
+        rule={rule}
         counter={{
           enemies: enemyUnits,
           unlocked: key === 'practice' || (key === 'conquest' ? conquestFailFloor === conquestBest + 1 : (fought[key] ?? 0) > 0),
@@ -79,7 +80,7 @@ export default function Formation() {
   if (land) {
     return (
       <div className="flex h-full min-h-0 flex-col gap-1 overflow-hidden">
-        {opponent}
+        <div className="flex items-center gap-1.5"><div className="min-w-0 flex-1">{opponent}</div><FieldBadge id={rule} /></div>
         <div className="min-h-0 flex-1 overflow-hidden">{editor}</div>
       </div>
     );

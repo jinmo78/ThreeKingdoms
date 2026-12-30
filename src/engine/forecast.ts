@@ -12,6 +12,7 @@ import { TROOP, troopMatchup } from '../data/meta';
 import type { OwnedGeneral, Slot, Unit } from '../types';
 import { SLOTS } from '../types';
 import { simulateBattle } from './battle';
+import { FIELD_MAP, onField, type FieldId } from './battlefield';
 import { fieldRoster } from './camp';
 import type { GearBag } from './gear';
 import { matchupVs } from './matchup';
@@ -29,6 +30,8 @@ export interface ForecastInput {
   imprint?: number;
   /** 토벌전: 적장이 큰 전법을 예고한다. 군령 없이 싸운 승률 */
   omen?: boolean;
+  /** 전장 규칙 */
+  field?: FieldId;
 }
 
 export interface Forecast {
@@ -42,7 +45,7 @@ export interface Forecast {
 
 export interface Hint {
   key: string;
-  kind: SynergyKind | 'form' | 'matchup';
+  kind: SynergyKind | 'form' | 'matchup' | 'field';
   unit: number;
   /** 자리가 뻔한 것만: 명참모는 참모, 상성·병과 교체는 주장 */
   slot?: Slot;
@@ -76,16 +79,17 @@ export const HINT_LIMIT = 4;
 export const POOL_LIMIT = 6;
 
 export function forecast(input: ForecastInput, battles = NOW_BATTLES): Forecast {
-  const mine = playerProfiles(input.formation, input.roster, input.gear, input.imprint);
+  const mine = playerProfiles(input.formation, input.roster, input.gear, input.imprint).map((p) => onField(p, input.field));
+  const enemy = input.enemy.map((p) => onField(p, input.field));
   if (!mine.length || !input.enemy.length) return { win: 0, left: 0, dealt: 0 };
   const total = (list: number[]) => list.reduce((n, h) => n + h, 0);
   const full = total(mine.map((p) => p.hp));
-  const foeFull = total(input.enemy.map((p) => p.hp));
+  const foeFull = total(enemy.map((p) => p.hp));
   let win = 0;
   let left = 0;
   let dealt = 0;
   for (const seed of SEEDS.slice(0, battles)) {
-    const r = simulateBattle(mine, input.enemy, seed, undefined, input.omen ? { orders: [] } : undefined);
+    const r = simulateBattle(mine, enemy, seed, undefined, input.omen ? { orders: [] } : undefined);
     const [ours, theirs] = r.events[r.events.length - 1].hp;
     dealt += 1 - total(theirs) / foeFull;
     if (!r.win) continue;
@@ -108,8 +112,9 @@ function synergyCount(key: string, p: UnitProfile): number {
 }
 
 /** 살펴볼 만한 한 수 후보 (승률 계산 전) */
-export function draftHints({ formation, roster, gear, enemy }: ForecastInput): Draft[] {
+export function draftHints({ formation, roster, gear, enemy, field: rule }: ForecastInput): Draft[] {
   const field = fieldRoster(roster);
+  const view = (u: Unit) => { const p = unitProfile(u, field, gear); return p && onField(p, rule); };
   const used = new Set(formation.flatMap((u) => SLOTS.map((s) => u[s]).filter(Boolean)));
   const bench = Object.keys(field).filter((id) => GENERAL_MAP[id] && !used.has(id));
   const troops = enemy.map((e) => e.troop);
@@ -117,7 +122,7 @@ export function draftHints({ formation, roster, gear, enemy }: ForecastInput): D
   const swap = (unit: number, next: Unit) => formation.map((u, i) => (i === unit ? next : u));
 
   formation.forEach((u, unit) => {
-    const now = unitProfile(u, field, gear);
+    const now = view(u);
     if (!now) return;
     const nowPower = new Map(now.synergy.list.map((s) => [s.key, s.power + s.chain]));
 
@@ -125,7 +130,7 @@ export function draftHints({ formation, roster, gear, enemy }: ForecastInput): D
     const best = new Map<string, { score: number; move: string; draft: Draft; scores: Map<string, number> }>();
     for (const inId of bench) for (const slot of SLOTS) {
       const next = { ...u, [slot]: inId };
-      const p = unitProfile(next, field, gear)!;
+      const p = view(next)!;
       const score = combatScore(p);
       for (const s of p.synergy.list) {
         if (s.power + s.chain <= (nowPower.get(s.key) ?? 0) + 1e-9) continue;
@@ -155,7 +160,7 @@ export function draftHints({ formation, roster, gear, enemy }: ForecastInput): D
 
     // 진형: 구성에 맞는 순서로 둘
     const members = now.members;
-    out.push(...rankFormations(members).filter((f) => f.id !== now.formationId).slice(0, 2).map((f): Draft => ({
+    out.push(...rankFormations(members, (p) => onField(p, rule)).filter((f) => f.id !== now.formationId).slice(0, 2).map((f): Draft => ({
       key: `${unit}-form-${f.id}`, kind: 'form', unit, label: FORM_CLUE[f.id], pool: [],
       formation: swap(unit, { ...u, formationId: f.id }),
     })));
@@ -166,7 +171,7 @@ export function draftHints({ formation, roster, gear, enemy }: ForecastInput): D
       const id = u[slot];
       if (!id || edge(GENERAL_MAP[id].troop) <= edge(now.troop)) return [];
       const next = { ...u, commander: id, [slot]: u.commander };
-      return [{ id, next, score: combatScore(unitProfile(next, field, gear)!) }];
+      return [{ id, next, score: combatScore(view(next)!) }];
     }).sort((a, b) => b.score - a.score);
     if (heirs[0]) {
       const beaten = troops.find((t) => troopMatchup(GENERAL_MAP[heirs[0].id].troop, t) === 'adv');
@@ -175,6 +180,21 @@ export function draftHints({ formation, roster, gear, enemy }: ForecastInput): D
         label: `부대원 중 ${beaten ? `${TROOP[beaten].label}에 강한` : '덜 밀리는'} 주장`,
         pool: heirs.map((h) => h.id),
         formation: swap(unit, heirs[0].next),
+      });
+    }
+
+    // 전장 규칙이 지금 주장의 병과를 누르면 다른 병과를 세운다
+    const weak = rule && FIELD_MAP[rule].weak;
+    if (weak && now.troop === weak) {
+      const others = SLOTS.slice(1).flatMap((slot) => {
+        const id = u[slot];
+        if (!id || GENERAL_MAP[id].troop === weak) return [];
+        const next = { ...u, commander: id, [slot]: u.commander };
+        return [{ id, next, score: combatScore(view(next)!) }];
+      }).sort((a, b) => b.score - a.score);
+      if (others[0]) out.push({
+        key: `${unit}-field`, kind: 'field', unit, slot: 'commander',
+        label: `부대원 중 ${TROOP[weak].label} 아닌 주장`, pool: others.map((h) => h.id), formation: swap(unit, others[0].next),
       });
     }
   });
@@ -195,7 +215,10 @@ function gainOf(now: Forecast, next: Forecast): Hint['gain'] {
 export function findHints(input: ForecastInput): Hint[] {
   const now = forecast(input, HINT_BATTLES);
   let form = false;
+  const seen = new Set<string>();
   return draftHints(input)
+    // 상성과 전장이 같은 교대를 가리키면 하나만
+    .filter((d) => { const k = JSON.stringify(d.formation); return !seen.has(k) && !!seen.add(k); })
     .map((d): Hint => {
       const next = forecast({ ...input, formation: d.formation }, HINT_BATTLES);
       return { ...d, forecast: next, gain: gainOf(now, next) };

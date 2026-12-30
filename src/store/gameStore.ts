@@ -17,6 +17,7 @@ import { trainCeiling, trainPlan } from '../engine/training';
 import { randomSeed } from '../engine/rng';
 import { generateArmy, type ArmyTheme } from '../engine/aiArmy';
 import { TACTICS, reinforceChance, tacticEffect, terrainOf, unitRoll, weatherAt, type Tactic } from '../engine/tactics';
+import { FIELD_MAP, onField } from '../engine/battlefield';
 import { conquestFloor, imprintBonus } from '../engine/conquest';
 import {
   GEAR_MAX_ENHANCE, GEAR_MAX_LEVEL, GEAR_PROMOTE_SHARDS,
@@ -787,18 +788,19 @@ export const useGame = create<GameState>()(
         const { formation, roster, conquestBest, cleared, gear } = get();
         if (!cleared['4-3']) return false;
         const imprint = imprintBonus(conquestBest);
-        const mine = playerProfiles(formation, roster, gear, imprint);
-        if (mine.length === 0) return false;
         const f = conquestFloor(conquestBest + 1);
-        const foes = enemyUnitsToProfiles(f.enemies);
+        const mine = playerProfiles(formation, roster, gear, imprint).map((p) => onField(p, f.field));
+        if (mine.length === 0) return false;
+        const foes = enemyUnitsToProfiles(f.enemies).map((p) => onField(p, f.field));
         const seed = randomSeed();
-        const unifyNote = f.floor === 100 ? ' · 천하통일' : f.unified ? ' · 통일 이후' : '';
+        const rule = f.field && FIELD_MAP[f.field];
+        const unifyNote = f.floor === 100 ? ' · 천하통일' : rule ? `전장 ${rule.name} · ${rule.effect}` : '';
         set({
           focusStage: 'conquest',
           battle: {
             mode: 'conquest',
             title: `천하 토벌전 ${f.floor}층`,
-            subtitle: (f.boss ? '정예 혼성군' : '') + unifyNote,
+            subtitle: (f.boss && !rule ? '정예 혼성군' : '') + unifyNote,
             floor: f.floor,
             enemies: f.enemies,
             result: simulateBattle(mine, foes, seed, undefined, { orders: [] }),

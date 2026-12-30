@@ -3,6 +3,7 @@ import { Brain, Lock, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { GENERAL_MAP } from '../data/generals';
 import { TROOP } from '../data/meta';
+import type { FieldId } from '../engine/battlefield';
 import type { CounterResult } from '../engine/counterFormation';
 import { imprintBonus } from '../engine/conquest';
 import { COUNTER_GOLD } from '../engine/formationBook';
@@ -18,8 +19,8 @@ type Phase =
   | { kind: 'running'; ratio: number; best: number }
   | { kind: 'done'; result: CounterResult; refunded: boolean };
 
-export function CounterFormationButton({ enemies, unlocked, lockedNote, className, size = 'md', omen }: {
-  enemies: EnemyUnit[]; unlocked: boolean; lockedNote?: string; className?: string; size?: 'sm' | 'md'; omen?: boolean;
+export function CounterFormationButton({ enemies, unlocked, lockedNote, className, size = 'md', omen, rule }: {
+  enemies: EnemyUnit[]; unlocked: boolean; lockedNote?: string; className?: string; size?: 'sm' | 'md'; omen?: boolean; rule?: FieldId;
 }) {
   const cleared = unlocked;
   const gold = useGame((s) => s.gold);
@@ -68,7 +69,7 @@ export function CounterFormationButton({ enemies, unlocked, lockedNote, classNam
       w.terminate();
       workerRef.current = null;
     };
-    w.postMessage({ roster, formation, enemies, gear, budgetMs: 3000, omen, imprint });
+    w.postMessage({ roster, formation, enemies, gear, budgetMs: 3000, omen, imprint, field: rule });
   }
 
   function close() {

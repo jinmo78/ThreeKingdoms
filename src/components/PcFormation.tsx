@@ -4,11 +4,13 @@ import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { GENERAL_MAP } from '../data/generals';
 import { FACTION, FACTIONS, SLOT_LABEL, TROOP, UNIT_TINT } from '../data/meta';
 import type { FormationId } from '../data/formations';
+import type { FieldId } from '../engine/battlefield';
 import type { Hint } from '../engine/forecast';
 import { unitProfile } from '../engine/profiles';
 import type { UnitProfile } from '../engine/unit';
 import { useGame } from '../store/gameStore';
 import type { Faction, GeneralDef, OwnedGeneral, Slot, Troop } from '../types';
+import { FieldBadge, FieldTag } from './Battlefield';
 import { EnemyChips, HintCards, WinRate, type ForecastState } from './Forecast';
 import { FormationPicker } from './FormationPicker';
 import { SynergyList, UnitStats } from './General';
@@ -21,12 +23,12 @@ const ROWS: Slot[][] = [['vice1', 'commander', 'vice2'], ['aide1', 'strategist',
 const DRAG = 'application/x-general';
 
 export function PcFormation({
-  lead, counter, enemy, enemyTroops, totalPower, target, setTarget, onDetail, onAuto, autoNote, onPresets, onGear,
+  lead, counter, enemy, rule, enemyTroops, totalPower, target, setTarget, onDetail, onAuto, autoNote, onPresets, onGear,
   forecast, clue, setClue, onSeek, onUndo, field,
   listed, filter, setFilter, benchOnly, setBenchOnly, query, setQuery,
 }: {
   lead?: ReactNode; counter?: ReactNode;
-  enemy: UnitProfile[] | null; enemyTroops: Troop[]; totalPower: number;
+  enemy: UnitProfile[] | null; rule?: FieldId; enemyTroops: Troop[]; totalPower: number;
   target: Spot; setTarget: (t: Spot) => void;
   onDetail: (def: GeneralDef, from?: Spot) => void;
   onAuto: () => void; autoNote: boolean; onPresets: () => void; onGear: () => void;
@@ -73,6 +75,7 @@ export function PcFormation({
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         {lead}
         {enemy && <EnemyChips enemy={enemy} />}
+        <FieldBadge id={rule} />
         <span className="ml-auto flex items-baseline gap-5">
           {enemy && <WinRate f={forecast} />}
           <span className="text-sm font-bold text-stone-300">총 전투력</span>
@@ -91,6 +94,7 @@ export function PcFormation({
                 <h3 className="truncate">{p ? p.name.replace(/ 부대$/, '') : '빈 부대'}</h3>
                 {p && <span className="seal" title={TROOP[p.troop].label}>{TROOP[p.troop].seal}</span>}
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                  {p && <FieldTag p={p} id={rule} />}
                   {p && enemy && <MatchupBadge troop={p.troop} enemyTroops={enemyTroops} />}
                   {filled && (
                     <button type="button" onClick={() => clearUnit(ui)} title="부대 비우기" aria-label={`${ui + 1}부대 비우기`} className="rounded p-1 text-stone-400 hover:text-red-300"><Trash2 size={17} /></button>

@@ -2,8 +2,10 @@
 import type { DragEvent, ReactNode } from 'react';
 import { TROOP } from '../data/meta';
 import { portraitImageUrl } from '../data/portraitImages';
+import type { FieldId } from '../engine/battlefield';
 import { shownRarity, type UnitProfile } from '../engine/unit';
 import type { GeneralDef, OwnedGeneral, Troop } from '../types';
+import { FieldTag } from './Battlefield';
 import { GeneralToken, RarityBadge, Stars, SynergyList } from './General';
 import { MatchupBadge } from './Matchup';
 import { Portrait } from './Portrait';
@@ -35,13 +37,14 @@ export function PcCard({ def, owned, selected, onClick, onDragStart, title, rais
 }
 
 /** 부대 한 줄: 초상 6개 · 이름 · 큰 전투력 */
-export function PcUnitRow({ p, enemyTroops, children }: { p: UnitProfile; enemyTroops?: Troop[]; children?: ReactNode }) {
+export function PcUnitRow({ p, enemyTroops, rule, children }: { p: UnitProfile; enemyTroops?: Troop[]; rule?: FieldId; children?: ReactNode }) {
   return (
     <div className="rounded-lg border border-stone-700 bg-stone-950/60 px-3 py-1.5">
       <div className="flex items-center gap-2">
         <span className="seal">{TROOP[p.troop].seal}</span>
         <span className="truncate font-serif text-lg font-black">{p.name.replace(/ 부대$/, '')}</span>
         {enemyTroops && <MatchupBadge troop={p.troop} enemyTroops={enemyTroops} className="shrink-0" />}
+        <FieldTag p={p} id={rule} />
         {p.formationId !== 'basic' && <span className="shrink-0 rounded border border-[#E2B866]/50 px-1.5 text-xs font-bold text-amber-200">{p.formationName}</span>}
         <span className="tabular ml-auto text-2xl font-black text-amber-200">{p.power.toLocaleString()}</span>
       </div>

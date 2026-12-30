@@ -20,7 +20,7 @@ export interface ForecastState {
 const IDLE: ForecastState = { now: null, prev: null, hints: [], phase: 'idle' };
 
 /** 편성·상대가 바뀔 때마다 다시 계산한다. 계산 중에 또 바뀌면 앞 계산은 버린다 */
-export function useForecast({ formation, roster, gear, enemy, omen, imprint }: Omit<ForecastInput, 'enemy'> & { enemy: UnitProfile[] | null }): ForecastState {
+export function useForecast({ formation, roster, gear, enemy, omen, imprint, field }: Omit<ForecastInput, 'enemy'> & { enemy: UnitProfile[] | null }): ForecastState {
   const [state, setState] = useState<ForecastState>(IDLE);
   const worker = useRef<Worker | null>(null);
   const busy = useRef(false);
@@ -63,10 +63,10 @@ export function useForecast({ formation, roster, gear, enemy, omen, imprint }: O
         if (worker.current === w) worker.current = null;
         if (id === seq.current) setState(IDLE);
       };
-      w.postMessage({ id, input: { formation, roster, gear, enemy, omen, imprint } satisfies ForecastInput });
+      w.postMessage({ id, input: { formation, roster, gear, enemy, omen, imprint, field } satisfies ForecastInput });
     }, 100);
     return () => window.clearTimeout(timer);
-  }, [formation, roster, gear, enemy, omen, imprint]);
+  }, [formation, roster, gear, enemy, omen, imprint, field]);
 
   return state;
 }
@@ -105,7 +105,7 @@ export function EnemyChips({ enemy, className }: { enemy: UnitProfile[]; classNa
   );
 }
 
-const KIND: Record<Hint['kind'], string> = { bond: '인연', faction: '세력', troop: '병과', sage: '참모', form: '진형', matchup: '상성' };
+const KIND: Record<Hint['kind'], string> = { bond: '인연', faction: '세력', troop: '병과', sage: '참모', form: '진형', matchup: '상성', field: '전장' };
 const GAIN = { 1: '작음', 2: '보통', 3: '큼' } as const;
 
 /** 방향만 알려 주는 힌트 카드들. 누르면 살펴볼 장수나 진형을 연다. 감싸는 틀(줄·격자)은 부르는 쪽이 정한다 */

@@ -13,6 +13,7 @@ import type { EnemyUnit, OwnedGeneral, Unit } from '../types';
 import { SLOTS } from '../types';
 import { autoFormation } from './autoFormation';
 import { simulateBattle } from './battle';
+import { onField, type FieldId } from './battlefield';
 import { briefOf, troopAdvice } from './matchup';
 import { enemyUnitsToProfiles, playerProfiles } from './profiles';
 import { mulberry32 } from './rng';
@@ -28,6 +29,8 @@ export interface CounterInput {
   omen?: boolean;
   /** 토벌 각인 */
   imprint?: number;
+  /** 전장 규칙 */
+  field?: FieldId;
 }
 
 export interface CounterResult {
@@ -57,8 +60,8 @@ const toUnits = (ids: Ids): Unit[] => ids.map((row) => {
   return u;
 });
 
-function winRate(ids: Ids, roster: Record<string, OwnedGeneral>, enemy: UnitProfile[], seeds: number[], gear: GearBag = {}, omen = false, imprint = 0): number {
-  const mine = playerProfiles(toUnits(ids), roster, gear, imprint);
+function winRate(ids: Ids, roster: Record<string, OwnedGeneral>, enemy: UnitProfile[], seeds: number[], gear: GearBag = {}, omen = false, imprint = 0, field?: FieldId): number {
+  const mine = playerProfiles(toUnits(ids), roster, gear, imprint).map((p) => onField(p, field));
   if (mine.length === 0) return 0;
   let w = 0;
   for (const s of seeds) if (simulateBattle(mine, enemy, s, undefined, omen ? { orders: [] } : undefined).win) w++;
@@ -66,8 +69,8 @@ function winRate(ids: Ids, roster: Record<string, OwnedGeneral>, enemy: UnitProf
 }
 
 export function counterFormation(input: CounterInput, onProgress?: (ratio: number, best: number) => void): CounterResult {
-  const { roster, budgetMs = 3000, gear = {}, omen, imprint } = input;
-  const enemy = enemyUnitsToProfiles(input.enemies);
+  const { roster, budgetMs = 3000, gear = {}, omen, imprint, field } = input;
+  const enemy = enemyUnitsToProfiles(input.enemies).map((p) => onField(p, field));
   const advice = troopAdvice(enemy.map(briefOf));
   const all = Object.keys(roster);
   const goodCommanders = all.filter((id) => {
@@ -81,8 +84,8 @@ export function counterFormation(input: CounterInput, onProgress?: (ratio: numbe
   const current = toIds(input.formation);
   const auto = toIds(autoFormation(roster, 3, gear));
   let best = current;
-  let bestWr = winRate(current, roster, enemy, SEARCH_SEEDS, gear, omen, imprint);
-  const autoWr = winRate(auto, roster, enemy, SEARCH_SEEDS, gear, omen, imprint);
+  let bestWr = winRate(current, roster, enemy, SEARCH_SEEDS, gear, omen, imprint, field);
+  const autoWr = winRate(auto, roster, enemy, SEARCH_SEEDS, gear, omen, imprint, field);
   if (autoWr > bestWr) {
     best = auto;
     bestWr = autoWr;
@@ -115,7 +118,7 @@ export function counterFormation(input: CounterInput, onProgress?: (ratio: numbe
     if (cand.every((u) => !u[0]) || cand.some((u) => !u[0] && u.slice(0, FORM).some(Boolean))) continue;
 
     tried++;
-    const w = winRate(cand, roster, enemy, SEARCH_SEEDS, gear, omen, imprint);
+    const w = winRate(cand, roster, enemy, SEARCH_SEEDS, gear, omen, imprint, field);
     if (w > bestWr) {
       best = cand;
       bestWr = w;
@@ -123,8 +126,8 @@ export function counterFormation(input: CounterInput, onProgress?: (ratio: numbe
     if (tried % 10 === 0) onProgress?.(Math.min(1, (now() - start) / budgetMs), bestWr);
   }
 
-  const before = winRate(current, roster, enemy, FINAL_SEEDS, gear, omen, imprint);
-  const after = winRate(best, roster, enemy, FINAL_SEEDS, gear, omen, imprint);
+  const before = winRate(current, roster, enemy, FINAL_SEEDS, gear, omen, imprint, field);
+  const after = winRate(best, roster, enemy, FINAL_SEEDS, gear, omen, imprint, field);
   const improved = after > before + 0.02;
   return { formation: toUnits(improved ? best : current), before, after: improved ? after : before, improved, tried };
 }

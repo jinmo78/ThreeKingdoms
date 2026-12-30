@@ -7,6 +7,7 @@ import { BOND_MAP } from '../data/bonds';
 import { GENERAL_MAP } from '../data/generals';
 import { FACTION, FACTIONS, SLOT_LABEL, STAT_LABEL, TROOP, UNIT_TINT } from '../data/meta';
 import type { FormationId } from '../data/formations';
+import { fieldGrade, type FieldId } from '../engine/battlefield';
 import { fieldRoster } from '../engine/camp';
 import { imprintBonus } from '../engine/conquest';
 import type { Hint as Clue } from '../engine/forecast';
@@ -19,6 +20,7 @@ import { useGame } from '../store/gameStore';
 import { sanitizeFormation } from '../store/saveData';
 import type { EnemyUnit, Faction, GeneralDef, OwnedGeneral, Slot, Troop, Unit } from '../types';
 import { SLOTS } from '../types';
+import { FieldBadge, FieldTag } from './Battlefield';
 import { EnemyChips, HintCards, useForecast, WinRate } from './Forecast';
 import { FormationModal, FormationPicker } from './FormationPicker';
 import { GearBag } from './GearPanel';
@@ -85,11 +87,13 @@ function glowingIds(members: (GeneralDef | null)[]): Set<string> {
   return glow;
 }
 
-export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid-cols-3', lead }: {
+export function FormationEditor({ enemy, omen, rule, counter, unitGridClass = 'lg:grid-cols-3', lead }: {
   /** 상성 힌트 기준 적 부대 (없으면 상성 표시 생략) */
   enemy: UnitProfile[] | null;
   /** 토벌전: 적장이 큰 전법을 예고하는 전투로 승률을 낸다 */
   omen?: boolean;
+  /** 전장 규칙 */
+  rule?: FieldId;
   /** 있으면 이 적군에 맞춘 유료 편성 버튼을 자동 편성 옆에 둔다 */
   counter?: { enemies: EnemyUnit[]; unlocked: boolean; lockedNote?: string };
   unitGridClass?: string;
@@ -124,7 +128,7 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
   const enemyTroops = enemy?.map((e) => e.troop) ?? [];
   // 덜 키운 장수도 군영 레벨로 싸우므로 목록·비교에도 그 레벨을 쓴다
   const field = useMemo(() => fieldRoster(roster), [roster]);
-  const forecast = useForecast({ formation, roster, gear, enemy, omen, imprint: imprintBonus(conquestBest) });
+  const forecast = useForecast({ formation, roster, gear, enemy, omen, imprint: imprintBonus(conquestBest), field: rule });
 
   // 되돌리기: 이 화면에서 바뀐 편성을 차례로 기억한다
   const [past, setPast] = useState<Unit[][]>([]);
@@ -233,9 +237,9 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
       {pc ? (
         <PcFormation
           lead={lead}
-          counter={counter && <CounterFormationButton omen={omen} size="sm" enemies={counter.enemies} unlocked={counter.unlocked} lockedNote={counter.lockedNote} />}
+          counter={counter && <CounterFormationButton omen={omen} rule={rule} size="sm" enemies={counter.enemies} unlocked={counter.unlocked} lockedNote={counter.lockedNote} />}
           forecast={forecast} clue={clue} setClue={setClue} onSeek={seek} onUndo={undo} field={field}
-          enemy={enemy} enemyTroops={enemyTroops} totalPower={totalPower}
+          enemy={enemy} rule={rule} enemyTroops={enemyTroops} totalPower={totalPower}
           target={target} setTarget={setTarget} onDetail={(def, from) => setDetail({ def, from })}
           onAuto={() => { autoForm(); setAutoNote(true); setTarget({ unit: 0, slot: 'commander' }); }} autoNote={autoNote}
           onPresets={() => setPresetOpen(true)} onGear={() => setGearOpen(true)}
@@ -247,7 +251,7 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
           <Wand2 size={14} /> 자동 편성 <span className="text-[10px] font-normal opacity-80">무료</span>
         </Btn>
         {counter && (
-          <CounterFormationButton omen={omen} enemies={counter.enemies} unlocked={counter.unlocked} lockedNote={counter.lockedNote} size="sm" />
+          <CounterFormationButton omen={omen} rule={rule} enemies={counter.enemies} unlocked={counter.unlocked} lockedNote={counter.lockedNote} size="sm" />
         )}
         {land && enemy && (
           <Btn size="sm" onClick={() => setHintOpen(true)}><Lightbulb size={14} /> 힌트{forecast.phase === 'done' && forecast.hints.length > 0 && ` ${forecast.hints.length}`}</Btn>
@@ -266,6 +270,7 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
       {!land && enemy && (
         <section className="space-y-2 rounded-2xl border border-stone-800 bg-stone-900/60 p-3">
           <WinRate f={forecast} />
+          <FieldBadge id={rule} />
           <EnemyChips enemy={enemy} />
           <h3 className="flex items-center gap-1.5 text-sm font-black"><Lightbulb size={15} className="text-amber-300" /> 힌트</h3>
           <HSlide><HintCards f={forecast} onSeek={seek} /></HSlide>
@@ -301,7 +306,9 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
                     className="tabular shrink-0 rounded-full bg-stone-950/60 px-1.5 py-0.5 text-[10px] font-bold text-stone-200">⚔ {Math.round(p.power).toLocaleString()}</button>
                 )}
                 {!land && <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold', UNIT_TINT[ui].chip)}>금 {unitGold(u, roster)}</span>}
-                {p && enemy && <MatchupBadge short={land} troop={p.troop} enemyTroops={enemyTroops} className={cn('shrink-0', !land && 'ml-auto mr-2')} />}
+                {p && <FieldTag p={p} id={rule} className={cn(!land && 'ml-auto')} />}
+                {/* 폰 가로는 자리가 좁아 약화·강화가 있으면 호각은 뺀다 */}
+                {p && enemy && !(land && fieldGrade(p, rule) && matchupGrade(matchupVs(p.troop, enemyTroops)) === 'even') && <MatchupBadge short={land} troop={p.troop} enemyTroops={enemyTroops} className={cn('shrink-0', !land && (fieldGrade(p, rule) ? 'mr-2' : 'ml-auto mr-2'))} />}
                 {SLOTS.some((s) => u[s]) && (
                   <button type="button" onClick={() => clearUnit(ui)} className="text-stone-500 hover:text-red-300" title="부대 비우기"><Trash2 size={14} /></button>
                 )}
@@ -451,7 +458,7 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
             <WinRate f={forecast} size="sm" />
             <button type="button" onClick={() => setHintOpen(false)} aria-label="닫기" className="ml-auto rounded-lg p-2 text-stone-400"><X size={18} /></button>
           </div>
-          {enemy && <EnemyChips enemy={enemy} className="mb-2 shrink-0" />}
+          <div className="mb-2 flex shrink-0 flex-wrap gap-1.5"><FieldBadge id={rule} />{enemy && <EnemyChips enemy={enemy} />}</div>
           <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-1.5 overflow-y-auto"><HintCards f={forecast} onSeek={seek} /></div>
         </Modal>
       )}

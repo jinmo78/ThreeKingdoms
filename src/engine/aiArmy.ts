@@ -8,6 +8,7 @@ import { FACTION } from '../data/meta';
 import type { EnemyUnit, Faction, GeneralDef, OwnedGeneral } from '../types';
 import { SLOTS } from '../types';
 import { autoFormation } from './autoFormation';
+import { onField, type FieldId } from './battlefield';
 import { rankFormations } from './pickFormation';
 import { mulberry32 } from './rng';
 import { makeMember } from './unit';
@@ -38,6 +39,8 @@ export interface ArmyOptions {
   stars?: number;
   /** 앞에서부터 이만큼의 부대가 진형을 쓴다 (기본 0 = 모두 기본진) */
   formed?: number;
+  /** 전장 규칙. 진형을 이 규칙에 맞춰 고른다 */
+  field?: FieldId;
 }
 
 /** 모의전 상대: 테마 · 강도(평균 레벨 대비 ±) · 시드 */
@@ -64,7 +67,7 @@ export function generateArmy(theme: ArmyTheme, level: number, seed: number, opts
       const unit: EnemyUnit = { members, level, stars: opts.stars ?? 0 };
       if (i >= (opts.formed ?? 0)) return unit;
       // 늘 같은 진형만 만나지 않도록, 구성에 어울리는 진형 가운데 시드로 고른다
-      const ranked = rankFormations(members.map((id) => (id ? makeMember(GENERAL_MAP[id], level, opts.stars ?? 0) : null)));
+      const ranked = rankFormations(members.map((id) => (id ? makeMember(GENERAL_MAP[id], level, opts.stars ?? 0) : null)), (p) => onField(p, opts.field));
       const fit = ranked.filter((f) => f.score >= ranked[0].score * FORM_FIT);
       return { ...unit, formationId: fit[Math.floor(rng() * fit.length)].id };
     });
