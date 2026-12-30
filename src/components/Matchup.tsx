@@ -7,7 +7,7 @@ import type { Troop } from '../types';
 import { cn } from './ui';
 
 /** 내 부대 하나의 상성 배지: "우위 2 · 열세 1" */
-export function MatchupBadge({ troop, enemyTroops, className }: { troop: Troop; enemyTroops: Troop[]; className?: string }) {
+export function MatchupBadge({ troop, enemyTroops, className, short }: { troop: Troop; enemyTroops: Troop[]; className?: string; short?: boolean }) {
   const g = matchupGrade(matchupVs(troop, enemyTroops));
   return (
     <span className={cn('inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold',
@@ -15,7 +15,7 @@ export function MatchupBadge({ troop, enemyTroops, className }: { troop: Troop; 
         : g === 'bad' ? 'border-red-500/50 bg-red-500/10 text-red-300'
           : 'border-stone-600 bg-stone-800/60 text-stone-400', className)}>
       {g === 'good' ? <CheckCircle2 size={11} /> : g === 'bad' ? <AlertTriangle size={11} /> : null}
-      {g === 'good' ? '유리 ×1.25' : g === 'bad' ? '불리 ×0.8' : '호각'}
+      {g === 'good' ? (short ? '유리' : '유리 ×1.25') : g === 'bad' ? (short ? '불리' : '불리 ×0.8') : '호각'}
     </span>
   );
 }

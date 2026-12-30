@@ -5,12 +5,15 @@
 //  1) 주장 후보(상위 몇 명)마다 나머지 칸을 "넣었을 때 점수가 가장 오르는 장수"로 채움
 //  2) 각 칸을 남은 장수와 바꿔 보며 점수가 오르면 교체 (개선이 없을 때까지, 최대 3회)
 //  3) 가장 점수가 높은 부대를 확정하고 사용한 장수는 다음 부대 후보에서 제외
+//  4) 확정한 구성에 맞는 진형을 고른다
 // 점수 = 전투력 × (1 + 연쇄 확률 × 0.5) × (1 + 전법 발동률 × 0.3)
 // ============================================================
 import { GENERAL_MAP } from '../data/generals';
 import type { OwnedGeneral, Unit } from '../types';
 import { SLOTS } from '../types';
+import { fieldRoster } from './camp';
 import { withGear, type GearBag } from './gear';
+import { pickFormation } from './pickFormation';
 import { buildProfile, makeMember, type UnitMember } from './unit';
 
 const COMMANDER_CANDIDATES = 8;
@@ -24,7 +27,7 @@ export function unitScore(members: (UnitMember | null)[]): number {
 
 export function autoFormation(roster: Record<string, OwnedGeneral>, unitCount = 3, gear: GearBag = {}): Unit[] {
   const pool = new Map<string, UnitMember>();
-  for (const [id, o] of Object.entries(roster)) {
+  for (const [id, o] of Object.entries(fieldRoster(roster))) {
     const def = GENERAL_MAP[id];
     if (def) pool.set(id, withGear(makeMember(def, o.level, o.stars, o.promote ?? 0), o, gear));
   }
@@ -100,6 +103,7 @@ export function autoFormation(roster: Record<string, OwnedGeneral>, unitCount = 
       unit[SLOTS[i]] = id;
       if (id) used.add(id);
     });
+    unit.formationId = pickFormation(best!.ids.map((id) => (id ? pool.get(id)! : null)));
     units.push(unit);
   }
   return units;

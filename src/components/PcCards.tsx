@@ -10,9 +10,11 @@ import { Portrait } from './Portrait';
 import { cn } from './ui';
 
 /** 초상 위에 이름 · 레벨 · 별을 얹은 카드 */
-export function PcCard({ def, owned, selected, onClick, onDragStart, title }: {
+export function PcCard({ def, owned, selected, onClick, onDragStart, title, raised }: {
   def: GeneralDef; owned?: OwnedGeneral; selected?: boolean; onClick: () => void;
   onDragStart?: (e: DragEvent<HTMLButtonElement>) => void; title?: string;
+  /** 군영 레벨로 올라간 장수 */
+  raised?: boolean;
 }) {
   const rank = shownRarity(def.rarity, owned?.promote);
   const img = portraitImageUrl(def.id);
@@ -26,7 +28,7 @@ export function PcCard({ def, owned, selected, onClick, onDragStart, title }: {
       <span className="seal pc-card-troop" aria-label={TROOP[def.troop].label}>{TROOP[def.troop].seal}</span>
       <span className="pc-card-foot">
         <b>{def.name}</b>
-        <small>{owned ? <>Lv.{owned.level} <Stars n={owned.stars} /></> : '미등용'}</small>
+        <small>{owned ? <><span className={raised ? 'text-emerald-300' : undefined} title={raised ? '군영 레벨' : undefined}>Lv.{owned.level}</span> <Stars n={owned.stars} /></> : '미등용'}</small>
       </span>
     </button>
   );
@@ -40,6 +42,7 @@ export function PcUnitRow({ p, enemyTroops, children }: { p: UnitProfile; enemyT
         <span className="seal">{TROOP[p.troop].seal}</span>
         <span className="truncate font-serif text-lg font-black">{p.name.replace(/ 부대$/, '')}</span>
         {enemyTroops && <MatchupBadge troop={p.troop} enemyTroops={enemyTroops} className="shrink-0" />}
+        {p.formationId !== 'basic' && <span className="shrink-0 rounded border border-[#E2B866]/50 px-1.5 text-xs font-bold text-amber-200">{p.formationName}</span>}
         <span className="tabular ml-auto text-2xl font-black text-amber-200">{p.power.toLocaleString()}</span>
       </div>
       <div className="pc-row-slots mb-1.5 mt-1 grid grid-cols-6 gap-2">

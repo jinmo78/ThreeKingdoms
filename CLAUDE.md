@@ -25,6 +25,12 @@
 - 모바일 레이아웃: grid 열은 `minmax(0,1fr)` + `min-w-0`로 가로 넘침 방지
 - `Modal`은 `createPortal(..., document.body)` — sticky/overflow 조상 안에 두면 PC에서 레이아웃이 깨짐
 
+## 조합과 편성 (2026-12-30)
+- 사용자가 밝힌 게임의 중심: "장수 조합으로 상대를 이기면서 재미를 찾는 게임". 새 기능은 조합을 바꿔 볼 이유를 늘리는 쪽으로
+- 편성 화면은 예상 승률(`Forecast.tsx` · `engine/forecast.ts` · `forecast.worker.ts`)과 '다음 한 수'가 중심. 전투 규칙을 바꾸면 승률 계산은 `simulateBattle`을 그대로 쓰므로 따라오지만, 실제 전투와 인자(각인·예고)를 맞출 것
+- 군영 레벨(`engine/camp.ts`): 덜 키운 장수도 12번째 레벨로 싸운다. 전투용 레벨이 필요하면 `roster`가 아니라 `fieldRoster(roster)`를 쓴다
+- 진형: 자동 편성과 토벌전(11층부터)·모의전의 적이 진형을 쓴다. 진형 수치를 바꾸면 진형끼리의 승률과 층별 승률을 다시 잰다 (스펙 3.0, 7.3, 7.4, 9.4)
+
 ## 장수 초상 · 전신
 - 기본은 SVG 상반신 (`src/components/Portrait.tsx`, 외형 정의 `src/data/portraits.ts`). 모든 장수 토큰(`GeneralToken`)이 사용
 - 그림 초상: `public/portraits/<id>.webp` + `PORTRAIT_IMAGES` (목록에 없으면 SVG)

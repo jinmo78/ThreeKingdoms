@@ -9,6 +9,7 @@ import type { ActiveSynergy, SynergyResult } from '../engine/synergy';
 import { gearSkill, gearStats, type GearBag } from '../engine/gear';
 import { effectiveStats, expToNext, maxLevel, MAX_STARS, PROMOTE_COST, promoteTarget, shownRarity, type UnitProfile } from '../engine/unit';
 import { STAR_COST } from '../engine/bondTokens';
+import { CAMP_RANK, campLevel, fieldLevel } from '../engine/camp';
 import { nextCeiling, trainCeiling, trainPlan } from '../engine/training';
 import { EquippedGear } from './GearPanel';
 import { useGame } from '../store/gameStore';
@@ -264,7 +265,9 @@ export function GeneralDetail({ def, owned, onClose }: { def: GeneralDef; owned?
   const conquestBest = useGame((s) => s.conquestBest);
   const train = useGame((s) => s.train);
   const roster = useGame((s) => s.roster);
-  const level = owned?.level ?? 1;
+  const camp = campLevel(roster);
+  // 능력치는 전투에서 쓰는 레벨로 보인다
+  const level = owned ? fieldLevel(def, owned, camp) : 1;
   const steps = owned?.promote ?? 0;
   const rank = shownRarity(def.rarity, steps);
   const target = owned ? promoteTarget(def.rarity, steps) : null;
@@ -366,6 +369,9 @@ export function GeneralDetail({ def, owned, onClose }: { def: GeneralDef; owned?
           )}
           {owned.level < cap && ceiling < cap && (
             <div className="mt-1 text-[10px] text-stone-400">훈련 한도 Lv.{ceiling}{next && ` · ${next.stage ? `원정 ${next.stage}` : `토벌전 ${next.floor}층`} 승리 → Lv.${Math.min(next.level, cap)}`}</div>
+          )}
+          {level > owned.level && (
+            <div className="mt-1 flex items-center gap-1 text-[10px] font-bold text-emerald-300">군영 Lv.{level}로 출전 <Hint text={`레벨 상위 ${CAMP_RANK}번째 장수의 레벨까지는 훈련 없이 출전. 훈련 효과는 그 위부터.`} /></div>
           )}
           <div className="mt-1 flex items-center gap-1 text-[10px] text-stone-400">★{owned.stars}/{MAX_STARS} · 중복 +4%{steps > 0 ? ` · ${def.rarity}→${rank}` : ''} <Hint text="중복 또는 인연패로 ★ · +4% · 최대 ★5. 품계 시 Lv1." /></div>
           {owned.stars < MAX_STARS && (

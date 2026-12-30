@@ -103,6 +103,8 @@ export interface EnemyUnit {
   level: number;
   /** 돌파 단계 (기본 0) */
   stars?: number;
+  /** 없으면 기본진 */
+  formationId?: string;
 }
 
 export interface Stage {

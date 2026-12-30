@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GENERAL_MAP } from '../data/generals';
 import { TROOP } from '../data/meta';
 import type { CounterResult } from '../engine/counterFormation';
+import { imprintBonus } from '../engine/conquest';
 import { COUNTER_GOLD } from '../engine/formationBook';
 import { shownRarity } from '../engine/unit';
 import { useGame } from '../store/gameStore';
@@ -25,6 +26,7 @@ export function CounterFormationButton({ enemies, unlocked, lockedNote, classNam
   const roster = useGame((s) => s.roster);
   const gear = useGame((s) => s.gear);
   const formation = useGame((s) => s.formation);
+  const imprint = imprintBonus(useGame((s) => s.conquestBest));
   const applyFormation = useGame((s) => s.applyFormation);
   const adjustGold = useGame((s) => s.adjustGold);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
@@ -66,7 +68,7 @@ export function CounterFormationButton({ enemies, unlocked, lockedNote, classNam
       w.terminate();
       workerRef.current = null;
     };
-    w.postMessage({ roster, formation, enemies, gear, budgetMs: 3000, omen });
+    w.postMessage({ roster, formation, enemies, gear, budgetMs: 3000, omen, imprint });
   }
 
   function close() {

@@ -1,12 +1,14 @@
 // 부대 편성 편집기 — 편성 화면 · 천하 토벌전 · 모의전에서 공용
 // 넓은 화면: 칸을 고른 뒤 아래 목록에서 배치. 모바일: 빈 칸 + → 팝업에서 배치
 // 목록에는 새로 켜지는 시너지와 주장 상성을 미리 표시
-import { Coins, Plus, Save, Trash2, Wand2, X } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { Coins, Plus, Save, Sparkles, Trash2, Undo2, Wand2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BOND_MAP } from '../data/bonds';
 import { GENERAL_MAP } from '../data/generals';
 import { FACTION, FACTIONS, SLOT_LABEL, STAT_LABEL, TROOP, UNIT_TINT } from '../data/meta';
 import type { FormationId } from '../data/formations';
+import { fieldRoster } from '../engine/camp';
+import { imprintBonus } from '../engine/conquest';
 import { FORMATION_GOLD, PRESET_LIMIT, formationGold, unitGold } from '../engine/formationBook';
 import { matchupGrade, matchupVs } from '../engine/matchup';
 import { emptyUnit, unitProfile } from '../engine/profiles';
@@ -16,13 +18,14 @@ import { useGame } from '../store/gameStore';
 import { sanitizeFormation } from '../store/saveData';
 import type { EnemyUnit, Faction, GeneralDef, OwnedGeneral, Slot, Troop, Unit } from '../types';
 import { SLOTS } from '../types';
+import { EnemyChips, HintCards, useForecast, WinRate } from './Forecast';
 import { FormationPicker } from './FormationPicker';
 import { GearBag } from './GearPanel';
 import { CounterFormationButton } from './CounterFormation';
 import { GeneralDetail, GeneralToken, RarityBadge, Stars, SynergyList, UnitStats } from './General';
 import { MatchupBadge } from './Matchup';
 import { PcFormation } from './PcFormation';
-import { Btn, cn, Hint, Modal, NameSearch, useLandscape, usePc } from './ui';
+import { Btn, cn, Hint, HSlide, Modal, NameSearch, useLandscape, usePc } from './ui';
 
 type Target = { unit: number; slot: Slot };
 type DetailState = { def: GeneralDef; from?: Target };
@@ -81,9 +84,11 @@ function glowingIds(members: (GeneralDef | null)[]): Set<string> {
   return glow;
 }
 
-export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-3', lead }: {
+export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid-cols-3', lead }: {
   /** 상성 힌트 기준 적 부대 (없으면 상성 표시 생략) */
   enemy: UnitProfile[] | null;
+  /** 토벌전: 적장이 큰 전법을 예고하는 전투로 승률을 낸다 */
+  omen?: boolean;
   /** 있으면 이 적군에 맞춘 유료 편성 버튼을 자동 편성 옆에 둔다 */
   counter?: { enemies: EnemyUnit[]; unlocked: boolean; lockedNote?: string };
   unitGridClass?: string;
@@ -93,6 +98,8 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
   const roster = useGame((s) => s.roster);
   const gear = useGame((s) => s.gear);
   const formation = useGame((s) => s.formation);
+  const conquestBest = useGame((s) => s.conquestBest);
+  const applyFormation = useGame((s) => s.applyFormation);
   const assign = useGame((s) => s.assign);
   const clearUnit = useGame((s) => s.clearUnit);
   const setUnitFormation = useGame((s) => s.setUnitFormation);
@@ -109,7 +116,28 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
   const pc = usePc();
   const [gearOpen, setGearOpen] = useState(false);
   const [presetOpen, setPresetOpen] = useState(false);
+  const [hintOpen, setHintOpen] = useState(false);
   const enemyTroops = enemy?.map((e) => e.troop) ?? [];
+  // 덜 키운 장수도 군영 레벨로 싸우므로 목록·비교에도 그 레벨을 쓴다
+  const field = useMemo(() => fieldRoster(roster), [roster]);
+  const forecast = useForecast({ formation, roster, gear, enemy, omen, imprint: imprintBonus(conquestBest) });
+
+  // 되돌리기: 이 화면에서 바뀐 편성을 차례로 기억한다
+  const [past, setPast] = useState<Unit[][]>([]);
+  const seen = useRef(formation);
+  const undoing = useRef(false);
+  useEffect(() => {
+    if (seen.current === formation) return;
+    const before = seen.current;
+    seen.current = formation;
+    if (undoing.current) undoing.current = false;
+    else setPast((p) => [...p, before].slice(-20));
+  }, [formation]);
+  const undo = past.length ? () => {
+    undoing.current = true;
+    applyFormation(past[past.length - 1]);
+    setPast(past.slice(0, -1));
+  } : undefined;
 
   // 배치 위치 역참조: 장수 id → "1부대 주장"
   const placed = useMemo(() => {
@@ -120,14 +148,14 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
 
   const owned = useMemo(
     () =>
-      Object.entries(roster)
+      Object.entries(field)
         .flatMap(([id, o]) => {
           const def = GENERAL_MAP[id];
           return def ? [{ def, owned: o }] : [];
         })
         .filter((x) => filter === 'all' || x.def.faction === filter)
         .sort((a, b) => rarityRank(b.def) - rarityRank(a.def) || b.owned.level - a.owned.level),
-    [roster, filter],
+    [field, filter],
   );
   // 출정 가능한 부대(주장 있음) 전투력 합
   const totalPower = useMemo(
@@ -179,7 +207,8 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
       {pc ? (
         <PcFormation
           lead={lead}
-          counter={counter && <CounterFormationButton enemies={counter.enemies} unlocked={counter.unlocked} lockedNote={counter.lockedNote} />}
+          counter={counter && <CounterFormationButton omen={omen} size="sm" enemies={counter.enemies} unlocked={counter.unlocked} lockedNote={counter.lockedNote} />}
+          forecast={forecast} onApply={applyFormation} onUndo={undo} field={field}
           enemy={enemy} enemyTroops={enemyTroops} totalPower={totalPower}
           target={target} setTarget={setTarget} onDetail={(def, from) => setDetail({ def, from })}
           onAuto={() => { autoForm(); setAutoNote(true); setTarget({ unit: 0, slot: 'commander' }); }} autoNote={autoNote}
@@ -192,22 +221,32 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
           <Wand2 size={14} /> 자동 편성 <span className="text-[10px] font-normal opacity-80">무료</span>
         </Btn>
         {counter && (
-          <CounterFormationButton enemies={counter.enemies} unlocked={counter.unlocked} lockedNote={counter.lockedNote} size="sm" />
+          <CounterFormationButton omen={omen} enemies={counter.enemies} unlocked={counter.unlocked} lockedNote={counter.lockedNote} size="sm" />
         )}
-        {land && (
-          <Btn variant="ghost" size="sm" onClick={() => setPresetOpen(true)}><Save size={14} /> 저장·불러오기</Btn>
+        {land && enemy && (
+          <Btn size="sm" onClick={() => setHintOpen(true)}><Sparkles size={14} /> 한 수{forecast.phase === 'done' && forecast.hints.length > 0 && ` ${forecast.hints.length}`}</Btn>
         )}
+        {land && <Btn variant="ghost" size="sm" title="저장·불러오기" onClick={() => setPresetOpen(true)}><Save size={14} /></Btn>}
+        <Btn variant="ghost" size="sm" title="되돌리기" disabled={!undo} onClick={undo}><Undo2 size={14} />{!land && ' 되돌리기'}</Btn>
         {autoNote && <span className="animate-slide-in text-[10px] font-bold text-amber-200">재편성</span>}
+        {land && enemy && <WinRate f={forecast} size="sm" className="ml-auto" />}
         <span className={cn('tabular ml-auto flex items-baseline gap-1.5 rounded-lg border border-[#8C6D46]/60 bg-[#241B15] font-bold text-[#F5E6C8]',
-          land ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1 text-xs')}>
+          land ? cn('px-2 py-0.5 text-[11px]', enemy && 'hidden') : 'px-3 py-1 text-xs')}>
           총 전투력
           <b className={cn('font-black text-[#F0D48A]', land ? 'text-sm' : 'text-base')}>{Math.round(totalPower).toLocaleString()}</b>
         </span>
       </div>
 
-      {!land && <PresetBar onLoaded={() => setTarget({ unit: 0, slot: 'commander' })} />}
+      {!land && enemy && (
+        <section className="space-y-2 rounded-2xl border border-stone-800 bg-stone-900/60 p-3">
+          <WinRate f={forecast} />
+          <EnemyChips enemy={enemy} />
+          <h3 className="flex items-center gap-1.5 text-sm font-black"><Sparkles size={15} className="text-amber-300" /> 다음 한 수</h3>
+          <HSlide><HintCards f={forecast} roster={roster} onApply={applyFormation} /></HSlide>
+        </section>
+      )}
 
-      <div className={cn('grid', land ? 'min-h-0 flex-1 grid-cols-3 content-start gap-1.5 overflow-hidden' : cn('gap-3', unitGridClass))}>
+      <div className={cn('grid', land ? 'min-h-0 flex-1 grid-cols-3 content-start gap-1.5 overflow-y-auto overflow-x-hidden' : cn('gap-3', unitGridClass))}>
         {formation.map((u, ui) => {
           if (!u) return null;
           const p = unitProfile(u, roster, gear);
@@ -217,10 +256,10 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
           return (
             <section key={ui} className={cn('rounded-2xl border-2 transition-shadow', land ? 'min-w-0 p-1.5' : 'p-3', UNIT_TINT[ui].card,
               target.unit === ui && 'ring-2 ring-stone-100')}>
-              <header className={cn('flex items-center justify-between', land ? 'mb-1 gap-1' : 'mb-2 gap-2')}>
+              <header className={cn('flex items-center justify-between', land ? 'mb-1 flex-wrap gap-1' : 'mb-2 gap-2')}>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h3 className={cn('whitespace-nowrap font-serif font-black', land ? 'text-sm' : 'text-base', UNIT_TINT[ui].title)}>제{ui + 1}부대</h3>
+                    <h3 className={cn('whitespace-nowrap font-serif font-black', land ? 'text-sm' : 'text-base', UNIT_TINT[ui].title)}>{land ? ui + 1 : `제${ui + 1}부대`}</h3>
                     <FormationPicker
                       value={u.formationId}
                       compact={land}
@@ -236,7 +275,7 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
                     className="tabular shrink-0 rounded-full bg-stone-950/60 px-1.5 py-0.5 text-[10px] font-bold text-stone-200">⚔ {Math.round(p.power).toLocaleString()}</button>
                 )}
                 {!land && <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold', UNIT_TINT[ui].chip)}>금 {unitGold(u, roster)}</span>}
-                {p && enemy && <MatchupBadge troop={p.troop} enemyTroops={enemyTroops} className="ml-auto mr-2 shrink-0" />}
+                {p && enemy && <MatchupBadge short={land} troop={p.troop} enemyTroops={enemyTroops} className={cn('shrink-0', !land && 'ml-auto mr-2')} />}
                 {SLOTS.some((s) => u[s]) && (
                   <button type="button" onClick={() => clearUnit(ui)} className="text-stone-500 hover:text-red-300" title="부대 비우기"><Trash2 size={14} /></button>
                 )}
@@ -259,10 +298,10 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
                       active ? 'border-[#B8332A] bg-red-950/40' : badCommander ? 'border-solid border-[#B8332A] bg-stone-950/60' : 'bg-stone-950/60')}>
                       <span className="flex items-center gap-0.5">
                         <button type="button" onClick={() => (def ? setTarget({ unit: ui, slot }) : openSlot(ui, slot))}
-                          className={cn('text-[10px] font-bold', slot === 'commander' ? 'text-[#8A6230]' : 'text-[#5A4A3C]')}>
-                          {SLOT_FACE[slot].icon} {SLOT_FACE[slot].name}{active ? ' ·' : ''}
+                          className={cn('whitespace-nowrap text-[10px] font-bold', slot === 'commander' ? 'text-[#8A6230]' : 'text-[#5A4A3C]')}>
+                          {!land && `${SLOT_FACE[slot].icon} `}{SLOT_FACE[slot].name}{active ? ' ·' : ''}
                         </button>
-                        <Hint text={SLOT_LABEL[slot].hint} />
+                        {!land && <Hint text={SLOT_LABEL[slot].hint} />}
                       </span>
                       {def ? (
                         <button type="button" onClick={() => { setTarget({ unit: ui, slot }); setDetail({ def, from: { unit: ui, slot } }); }}
@@ -304,6 +343,8 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
         })}
       </div>
 
+      {!land && <PresetBar onLoaded={() => setTarget({ unit: 0, slot: 'commander' })} />}
+
       <section className={cn('rounded-2xl border border-stone-800 bg-stone-900/60 p-3', land && 'hidden')}>
         <div className={cn('flex flex-wrap items-center gap-2', land ? 'mb-1.5' : 'mb-3')}>
           <span className="text-sm font-bold">
@@ -334,7 +375,7 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
                 <RarityBadge rarity={rank} />
                 <GeneralToken def={def} rarity={rank} size="lg" />
                 <span className="break-keep-all text-sm font-black leading-tight">{def.name}</span>
-                <span className="flex items-center gap-1 text-[11px] font-bold">Lv.{o.level} <Stars n={o.stars} /></span>
+                <span className="flex items-center gap-1 text-[11px] font-bold"><span className={cn(o !== roster[def.id] && 'text-emerald-300')}>Lv.{o.level}</span> <Stars n={o.stars} /></span>
               </button>
             );
           })}
@@ -374,6 +415,18 @@ export function FormationEditor({ enemy, counter, unitGridClass = 'lg:grid-cols-
           <div className="min-h-0 flex-1 overflow-y-auto">
             <PresetBar onLoaded={() => { setTarget({ unit: 0, slot: 'commander' }); setPresetOpen(false); }} />
           </div>
+        </Modal>
+      )}
+
+      {land && hintOpen && (
+        <Modal wide onClose={() => setHintOpen(false)}>
+          <div className="mb-2 flex shrink-0 items-center gap-3">
+            <h3 className="font-serif text-base font-black">다음 한 수</h3>
+            <WinRate f={forecast} size="sm" />
+            <button type="button" onClick={() => setHintOpen(false)} aria-label="닫기" className="ml-auto rounded-lg p-2 text-stone-400"><X size={18} /></button>
+          </div>
+          {enemy && <EnemyChips enemy={enemy} className="mb-2 shrink-0" />}
+          <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-1.5 overflow-y-auto"><HintCards f={forecast} roster={roster} onApply={applyFormation} /></div>
         </Modal>
       )}
 
@@ -486,11 +539,12 @@ function CompareBoard({
   onClose: () => void;
 }) {
   const roster = useGame((s) => s.roster);
+  const field = useMemo(() => fieldRoster(roster), [roster]);
   const formation = useGame((s) => s.formation);
   const slotId = formation[target.unit]?.[target.slot] ?? null;
   const sitting = slotId ? GENERAL_MAP[slotId] : null;
-  const sittingOwned = slotId ? roster[slotId] : undefined;
-  const viewedOwned = roster[detail.def.id];
+  const sittingOwned = slotId ? field[slotId] : undefined;
+  const viewedOwned = field[detail.def.id];
   const here = slotId === detail.def.id;
   const viewedStats = effectiveStats(detail.def, viewedOwned?.level ?? 1, viewedOwned?.stars ?? 0, viewedOwned?.promote ?? 0);
   const sittingStats = sitting
@@ -574,7 +628,7 @@ function CompareBoard({
               {matchupGrade(matchupVs(detail.def.troop, enemyTroops)) === 'bad' && '상성 불리'}
             </p>
           )}
-          <GeneralDetail def={detail.def} owned={viewedOwned} />
+          <GeneralDetail def={detail.def} owned={roster[detail.def.id]} />
         </div>
       </div>
 

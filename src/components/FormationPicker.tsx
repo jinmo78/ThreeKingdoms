@@ -33,13 +33,15 @@ export function FormationPicker({
           onClick={() => setOpen(true)}
           title={`${cur.hanja} ${cur.name}`}
           className={cn(
-            'shrink-0 rounded-md border border-[#E2B866]/45 bg-[#1b1713]/80 font-bold text-[#F5E6C8] hover:border-[#E2B866]',
-            compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]',
+            'shrink-0 rounded-md border border-[#E2B866] bg-[#1b1713]/80 font-bold text-[#F5E6C8] hover:bg-[#3a2c1c]',
+            compact ? 'min-h-7 whitespace-nowrap px-1 py-1 text-[10px]' : 'px-2 py-1 text-[11px]',
           )}
         >
-          {cur.name}
+          {compact
+            ? <>{cur.name}{curCond.active ? '✓' : ''}</>
+            : <><span className="text-[#E2B866]">陣</span> {cur.name} ▾</>}
         </button>
-        {curCond.hint && (
+        {curCond.hint && !compact && (
           <span
             className={cn(
               'rounded px-1.5 py-0.5 text-[9px] font-bold',

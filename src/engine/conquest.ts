@@ -38,6 +38,11 @@ export function floorLevel(floor: number): number {
   return Math.min(ENEMY_LEVEL_CAP, 16 + capped + (floor % 5 === 0 || floor > UNIFY_FLOOR ? 2 : 0));
 }
 
+/** 진형을 쓰는 적 부대 수: 11층부터 1 · 21층부터 2 · 31층부터 전부 */
+export function formedUnits(floor: number): number {
+  return Math.min(3, Math.max(0, Math.floor((floor - 1) / 10)));
+}
+
 export function conquestFloor(floor: number): ConquestFloor {
   const boss = floor % 5 === 0;
   // 100층이 천하통일. 그 다음 층부터 레벨 고정·정예 구성
@@ -48,7 +53,7 @@ export function conquestFloor(floor: number): ConquestFloor {
   const stars = Math.min(5, Math.floor(cappedFloor / 10));
   const elite = boss || afterUnify;
   const enemyStars = afterUnify ? 5 : stars;
-  const enemies = generateArmy(theme, level, floor * 7919 + 17, { elite, stars: enemyStars });
+  const enemies = generateArmy(theme, level, floor * 7919 + 17, { elite, stars: enemyStars, formed: formedUnits(floor) });
   return {
     floor,
     theme,
