@@ -110,7 +110,7 @@
 - 출석·무료 등용 UX, 금화 수급 재조정
 - 폰 가로 모드(2026-11-17 논의, 미착수): `docs/작업기록-2026-11-17.md` 참고
 - 일기토(장수 1:1 미니게임), 장수·스테이지 확장, 장비/보물
-- 일자별 상세 기록: `docs/작업기록-YYYY-MM-DD.md` (최근: 2026-11-17)
+- 일자별 상세 기록: `docs/작업기록-YYYY-MM-DD.md` (최근: 2026-12-30)
 
 ## PWA
 - `vite-plugin-pwa` + Workbox. 빌드 산출물에 SW·manifest 포함 (`registerType: autoUpdate`)
