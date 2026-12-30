@@ -1,4 +1,4 @@
-// 예상 승률 → 다음 한 수 순서로 계산해 보낸다
+// 예상 승률 → 힌트 순서로 계산해 보낸다
 import { findHints, forecast, type ForecastInput } from '../engine/forecast';
 
 const ctx = self as unknown as {

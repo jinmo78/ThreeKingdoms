@@ -1,13 +1,14 @@
 // ============================================================
-// 예상 승률과 다음 한 수 — 편성 화면용
+// 예상 승률과 힌트 — 편성 화면용
 // ------------------------------------------------------------
 // · 같은 시드 묶음으로 실제 전투를 돌려 승률을 낸다 (편성끼리 같은 운으로 비교)
-// · 한 수: 대기 장수 한 명을 넣어 인연·세력·병과·명참모가 켜지거나 오르는 자리, 더 맞는 진형, 상성이 유리한 주장
+// · 힌트: 한 수씩 바꿔 싸워 보고 나아지는 것을 찾되, 누구를 어디에 넣는지는 알려 주지 않는다
+//   (대기 장수로 인연·세력·병과·명참모 올리기, 더 맞는 진형, 상성이 유리한 주장)
 // 순수 함수: 저장소와 무관 (Web Worker에서 실행)
 // ============================================================
-import { FORMATION_MAP } from '../data/formations';
+import type { FormationId } from '../data/formations';
 import { GENERAL_MAP } from '../data/generals';
-import { TROOP } from '../data/meta';
+import { TROOP, troopMatchup } from '../data/meta';
 import type { OwnedGeneral, Slot, Unit } from '../types';
 import { SLOTS } from '../types';
 import { simulateBattle } from './battle';
@@ -43,22 +44,36 @@ export interface Hint {
   key: string;
   kind: SynergyKind | 'form' | 'matchup';
   unit: number;
+  /** 자리가 뻔한 것만: 명참모는 참모, 상성·병과 교체는 주장 */
   slot?: Slot;
-  /** 들어오는 장수와 나가는 장수 */
-  inId?: string;
-  outId?: string | null;
-  /** 무엇이 좋아지는가: "오호대장군 3 → 5" */
+  /** 무엇이 좋아지는가: "오호대장군 4 → 5" */
   label: string;
+  /** 살펴볼 장수 최대 6명. 답이 섞여 있고 순서에는 뜻이 없다. 진형 힌트는 비어 있다 */
+  pool: string[];
+  /** 효과 크기: 1 작음 · 2 보통 · 3 큼 */
+  gain: 1 | 2 | 3;
+  /** 찾아낸 답. 화면에는 보이지 않는다 */
   formation: Unit[];
   forecast: Forecast;
 }
+
+/** 진형 이름 대신 성격만 */
+const FORM_CLUE: Record<FormationId, string> = {
+  basic: '치우침 없는 진형',
+  fengshi: '공격을 살릴 진형',
+  fangyuan: '오래 버틸 진형',
+  yanxing: '전법을 살릴 진형',
+  youjie: '인연을 살릴 진형',
+};
 
 const NOW_BATTLES = 200;
 const HINT_BATTLES = 100;
 const SEEDS = Array.from({ length: NOW_BATTLES }, (_, i) => 17 + i * 7919);
 /** 부대마다 살펴볼 인연 한 수 */
 const PER_UNIT = 5;
-export const HINT_LIMIT = 8;
+export const HINT_LIMIT = 4;
+/** 힌트 하나가 보여 주는 장수 */
+export const POOL_LIMIT = 6;
 
 export function forecast(input: ForecastInput, battles = NOW_BATTLES): Forecast {
   const mine = playerProfiles(input.formation, input.roster, input.gear, input.imprint);
@@ -80,7 +95,7 @@ export function forecast(input: ForecastInput, battles = NOW_BATTLES): Forecast 
   return { win: win / battles, left: left / battles, dealt: dealt / battles };
 }
 
-type Draft = Omit<Hint, 'forecast'>;
+type Draft = Omit<Hint, 'forecast' | 'gain'>;
 
 /** 시너지 이름과 인원: "오호대장군", 5 */
 function synergyCount(key: string, p: UnitProfile): number {
@@ -107,32 +122,41 @@ export function draftHints({ formation, roster, gear, enemy }: ForecastInput): D
     const nowPower = new Map(now.synergy.list.map((s) => [s.key, s.power + s.chain]));
 
     // 인연·세력·병과·명참모: 켜지거나 오르는 것마다 가장 좋은 자리 하나
-    const best = new Map<string, { score: number; draft: Draft }>();
+    const best = new Map<string, { score: number; move: string; draft: Draft; scores: Map<string, number> }>();
     for (const inId of bench) for (const slot of SLOTS) {
       const next = { ...u, [slot]: inId };
       const p = unitProfile(next, field, gear)!;
       const score = combatScore(p);
       for (const s of p.synergy.list) {
-        if (s.power + s.chain <= (nowPower.get(s.key) ?? 0) + 1e-9 || (best.get(s.key)?.score ?? 0) >= score) continue;
+        if (s.power + s.chain <= (nowPower.get(s.key) ?? 0) + 1e-9) continue;
+        const scores = best.get(s.key)?.scores ?? new Map<string, number>();
+        scores.set(inId, Math.max(scores.get(inId) ?? 0, score));
+        if ((best.get(s.key)?.score ?? 0) >= score) continue;
         const name = s.kind === 'sage' ? '명참모' : s.kind === 'bond' ? s.key.slice(5) : s.label.replace(/ ×\d+$/, '').replace(/^[^가-힣]+/, '');
-        const label = s.kind === 'sage' ? name : `${name} ${synergyCount(s.key, now)} → ${synergyCount(s.key, p)}`;
-        best.set(s.key, { score, draft: { key: `${unit}-${s.key}`, kind: s.kind, unit, slot, inId, outId: u[slot], label, formation: swap(unit, next) } });
+        // 주장이 바뀌어야 켜지는 병과 통일은 그렇다고 밝힌다
+        const lead = s.kind === 'troop' && p.troop !== now.troop;
+        const label = s.kind === 'sage' ? name : `${lead ? '주장 교체 · ' : ''}${name} ${synergyCount(s.key, now)}\u00a0→\u00a0${synergyCount(s.key, p)}`;
+        best.set(s.key, {
+          score, move: `${slot}-${inId}`, scores,
+          draft: { key: `${unit}-${s.key}`, kind: s.kind, unit, slot: s.kind === 'sage' ? 'strategist' : lead ? 'commander' : undefined, label, pool: [], formation: swap(unit, next) },
+        });
       }
     }
     // 한 장수가 같은 자리에서 여러 인연을 켜면 하나로 묶는다
-    const merged = new Map<string, { score: number; draft: Draft }>();
+    const top = (scores: Map<string, number>) => [...scores].sort((a, b) => b[1] - a[1]).slice(0, POOL_LIMIT).map(([id]) => id);
+    const merged = new Map<string, Draft>();
     for (const b of [...best.values()].sort((x, y) => y.score - x.score)) {
-      const id = `${b.draft.slot}-${b.draft.inId}`;
-      const same = merged.get(id);
-      if (same) same.draft = { ...same.draft, label: `${same.draft.label} · ${b.draft.label}` };
-      else merged.set(id, b);
+      const same = merged.get(b.move);
+      merged.set(b.move, same
+        ? { ...same, slot: same.slot ?? b.draft.slot, label: `${same.label} · ${b.draft.label}` }
+        : { ...b.draft, pool: top(b.scores) });
     }
-    out.push(...[...merged.values()].slice(0, PER_UNIT).map((b) => b.draft));
+    out.push(...[...merged.values()].slice(0, PER_UNIT));
 
     // 진형: 구성에 맞는 순서로 둘
     const members = now.members;
     out.push(...rankFormations(members).filter((f) => f.id !== now.formationId).slice(0, 2).map((f): Draft => ({
-      key: `${unit}-form-${f.id}`, kind: 'form', unit, label: `${now.formationName} → ${FORMATION_MAP[f.id].name}`,
+      key: `${unit}-form-${f.id}`, kind: 'form', unit, label: FORM_CLUE[f.id], pool: [],
       formation: swap(unit, { ...u, formationId: f.id }),
     })));
 
@@ -142,13 +166,15 @@ export function draftHints({ formation, roster, gear, enemy }: ForecastInput): D
       const id = u[slot];
       if (!id || edge(GENERAL_MAP[id].troop) <= edge(now.troop)) return [];
       const next = { ...u, commander: id, [slot]: u.commander };
-      return [{ slot, id, next, score: combatScore(unitProfile(next, field, gear)!) }];
+      return [{ id, next, score: combatScore(unitProfile(next, field, gear)!) }];
     }).sort((a, b) => b.score - a.score);
     if (heirs[0]) {
-      const h = heirs[0];
+      const beaten = troops.find((t) => troopMatchup(GENERAL_MAP[heirs[0].id].troop, t) === 'adv');
       out.push({
-        key: `${unit}-matchup`, kind: 'matchup', unit, slot: 'commander', inId: h.id, outId: u.commander,
-        label: `${TROOP[GENERAL_MAP[h.id].troop].label} 주장 · 상성 유리`, formation: swap(unit, h.next),
+        key: `${unit}-matchup`, kind: 'matchup', unit, slot: 'commander',
+        label: `부대원 중 ${beaten ? `${TROOP[beaten].label}에 강한` : '덜 밀리는'} 주장`,
+        pool: heirs.map((h) => h.id),
+        formation: swap(unit, heirs[0].next),
       });
     }
   });
@@ -159,18 +185,23 @@ export function draftHints({ formation, roster, gear, enemy }: ForecastInput): D
 const worth = (f: Forecast) => f.left + f.dealt;
 const better = (a: Forecast, b: Forecast) => b.win - a.win || worth(b) - worth(a);
 
-/** 지금보다 나아지는 한 수만, 좋은 순서로. 진형과 상성은 부대마다 하나씩 */
+/** 승률이 오른 만큼. 승률이 그대로면 병력과 피해로 잰다 */
+function gainOf(now: Forecast, next: Forecast): Hint['gain'] {
+  const d = next.win - now.win || worth(next) - worth(now);
+  return d >= 0.15 ? 3 : d >= 0.05 ? 2 : 1;
+}
+
+/** 지금보다 나아지는 한 수만, 좋은 순서로. 진형은 하나만 두어 장수 조합이 앞에 오게 한다 */
 export function findHints(input: ForecastInput): Hint[] {
   const now = forecast(input, HINT_BATTLES);
-  const seen = new Set<string>();
+  let form = false;
   return draftHints(input)
-    .map((d): Hint => ({ ...d, forecast: forecast({ ...input, formation: d.formation }, HINT_BATTLES) }))
+    .map((d): Hint => {
+      const next = forecast({ ...input, formation: d.formation }, HINT_BATTLES);
+      return { ...d, forecast: next, gain: gainOf(now, next) };
+    })
     .filter((h) => h.forecast.win > now.win || (h.forecast.win === now.win && worth(h.forecast) > worth(now) + 0.01))
     .sort((a, b) => better(a.forecast, b.forecast))
-    .filter((h) => {
-      if (h.kind !== 'form') return true;
-      const k = `${h.unit}-form`;
-      return !seen.has(k) && !!seen.add(k);
-    })
+    .filter((h) => h.kind !== 'form' || (!form && (form = true)))
     .slice(0, HINT_LIMIT);
 }

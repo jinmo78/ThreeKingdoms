@@ -1,7 +1,7 @@
 // 부대 편성 편집기 — 편성 화면 · 천하 토벌전 · 모의전에서 공용
 // 넓은 화면: 칸을 고른 뒤 아래 목록에서 배치. 모바일: 빈 칸 + → 팝업에서 배치
 // 목록에는 새로 켜지는 시너지와 주장 상성을 미리 표시
-import { Coins, Plus, Save, Sparkles, Trash2, Undo2, Wand2, X } from 'lucide-react';
+import { Coins, Lightbulb, Plus, Save, Trash2, Undo2, Wand2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BOND_MAP } from '../data/bonds';
 import { GENERAL_MAP } from '../data/generals';
@@ -9,6 +9,7 @@ import { FACTION, FACTIONS, SLOT_LABEL, STAT_LABEL, TROOP, UNIT_TINT } from '../
 import type { FormationId } from '../data/formations';
 import { fieldRoster } from '../engine/camp';
 import { imprintBonus } from '../engine/conquest';
+import type { Hint as Clue } from '../engine/forecast';
 import { FORMATION_GOLD, PRESET_LIMIT, formationGold, unitGold } from '../engine/formationBook';
 import { matchupGrade, matchupVs } from '../engine/matchup';
 import { emptyUnit, unitProfile } from '../engine/profiles';
@@ -19,7 +20,7 @@ import { sanitizeFormation } from '../store/saveData';
 import type { EnemyUnit, Faction, GeneralDef, OwnedGeneral, Slot, Troop, Unit } from '../types';
 import { SLOTS } from '../types';
 import { EnemyChips, HintCards, useForecast, WinRate } from './Forecast';
-import { FormationPicker } from './FormationPicker';
+import { FormationModal, FormationPicker } from './FormationPicker';
 import { GearBag } from './GearPanel';
 import { CounterFormationButton } from './CounterFormation';
 import { GeneralDetail, GeneralToken, RarityBadge, Stars, SynergyList, UnitStats } from './General';
@@ -117,6 +118,9 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
   const [gearOpen, setGearOpen] = useState(false);
   const [presetOpen, setPresetOpen] = useState(false);
   const [hintOpen, setHintOpen] = useState(false);
+  /** 누른 힌트. 켜져 있는 동안 장수 목록은 힌트의 후보만 */
+  const [clue, setClue] = useState<Clue | null>(null);
+  const [formFor, setFormFor] = useState<number | null>(null);
   const enemyTroops = enemy?.map((e) => e.troop) ?? [];
   // 덜 키운 장수도 군영 레벨로 싸우므로 목록·비교에도 그 레벨을 쓴다
   const field = useMemo(() => fieldRoster(roster), [roster]);
@@ -141,8 +145,8 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
 
   // 배치 위치 역참조: 장수 id → "1부대 주장"
   const placed = useMemo(() => {
-    const m: Record<string, { unit: number; label: string }> = {};
-    formation.forEach((u, i) => SLOTS.forEach((s) => { if (u[s]) m[u[s]!] = { unit: i, label: `${i + 1}부대 · ${SLOT_FACE[s].name}` }; }));
+    const m: Record<string, { unit: number; slot: Slot; label: string }> = {};
+    formation.forEach((u, i) => SLOTS.forEach((s) => { if (u[s]) m[u[s]!] = { unit: i, slot: s, label: `${i + 1}부대 · ${SLOT_FACE[s].name}` }; }));
     return m;
   }, [formation]);
 
@@ -153,9 +157,9 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
           const def = GENERAL_MAP[id];
           return def ? [{ def, owned: o }] : [];
         })
-        .filter((x) => filter === 'all' || x.def.faction === filter)
+        .filter((x) => (clue ? clue.pool.includes(x.def.id) : filter === 'all' || x.def.faction === filter))
         .sort((a, b) => rarityRank(b.def) - rarityRank(a.def) || b.owned.level - a.owned.level),
-    [field, filter],
+    [field, filter, clue],
   );
   // 출정 가능한 부대(주장 있음) 전투력 합
   const totalPower = useMemo(
@@ -164,7 +168,8 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
   );
   const needle = query.trim();
   const matched = needle ? owned.filter((x) => x.def.name.includes(needle)) : owned;
-  const listed = benchOnly ? matched.filter((x) => !placed[x.def.id]) : matched;
+  // 힌트 후보는 넣은 뒤에도 남겨 다른 자리를 이어서 시험하게 한다
+  const listed = benchOnly && !clue ? matched.filter((x) => !placed[x.def.id]) : matched;
 
   // 현재 선택 슬롯에 넣었을 때 새로 생기거나 강화되는 시너지
   const preview = useMemo(() => {
@@ -187,14 +192,35 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
   }, [formation, target, owned]);
 
   function place(id: string) {
+    // 다른 칸에 있던 장수를 이미 찬 칸에 넣으면 둘이 자리를 바꾼다 (PC 끌어 놓기와 같다)
+    const sitting = formation[target.unit]?.[target.slot];
+    const from = placed[id];
     assign(target.unit, target.slot, id);
-    setPicker(false);
+    if (sitting && from && sitting !== id) assign(from.unit, from.slot, sitting);
+    closePicker();
+    if (sitting) return;
     // 같은 부대의 다음 빈 칸으로 자동 이동
     const nextUnit = { ...formation[target.unit] };
     for (const s of SLOTS) if (nextUnit[s] === id) nextUnit[s] = null;
     nextUnit[target.slot] = id;
     const empty = SLOTS.find((s) => !nextUnit[s]);
     if (empty) setTarget({ unit: target.unit, slot: empty });
+  }
+
+  function closePicker() {
+    setPicker(false);
+    if (!pc) setClue(null);
+  }
+
+  /** 힌트를 누르면 살펴볼 장수(또는 진형)만 열어 준다. 고르고 놓는 것은 직접 */
+  function seek(h: Clue) {
+    setHintOpen(false);
+    const slot = h.slot ?? SLOTS.find((s) => !formation[h.unit][s]) ?? 'aide2';
+    setTarget({ unit: h.unit, slot });
+    if (h.kind === 'form') { setFormFor(h.unit); return; }
+    setQuery('');
+    setClue(h);
+    if (!pc) setPicker(true);
   }
 
   function openSlot(unit: number, slot: Slot) {
@@ -208,7 +234,7 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
         <PcFormation
           lead={lead}
           counter={counter && <CounterFormationButton omen={omen} size="sm" enemies={counter.enemies} unlocked={counter.unlocked} lockedNote={counter.lockedNote} />}
-          forecast={forecast} onApply={applyFormation} onUndo={undo} field={field}
+          forecast={forecast} clue={clue} setClue={setClue} onSeek={seek} onUndo={undo} field={field}
           enemy={enemy} enemyTroops={enemyTroops} totalPower={totalPower}
           target={target} setTarget={setTarget} onDetail={(def, from) => setDetail({ def, from })}
           onAuto={() => { autoForm(); setAutoNote(true); setTarget({ unit: 0, slot: 'commander' }); }} autoNote={autoNote}
@@ -224,7 +250,7 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
           <CounterFormationButton omen={omen} enemies={counter.enemies} unlocked={counter.unlocked} lockedNote={counter.lockedNote} size="sm" />
         )}
         {land && enemy && (
-          <Btn size="sm" onClick={() => setHintOpen(true)}><Sparkles size={14} /> 한 수{forecast.phase === 'done' && forecast.hints.length > 0 && ` ${forecast.hints.length}`}</Btn>
+          <Btn size="sm" onClick={() => setHintOpen(true)}><Lightbulb size={14} /> 힌트{forecast.phase === 'done' && forecast.hints.length > 0 && ` ${forecast.hints.length}`}</Btn>
         )}
         {land && <Btn variant="ghost" size="sm" title="저장·불러오기" onClick={() => setPresetOpen(true)}><Save size={14} /></Btn>}
         <Btn variant="ghost" size="sm" title="되돌리기" disabled={!undo} onClick={undo}><Undo2 size={14} />{!land && ' 되돌리기'}</Btn>
@@ -241,8 +267,8 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
         <section className="space-y-2 rounded-2xl border border-stone-800 bg-stone-900/60 p-3">
           <WinRate f={forecast} />
           <EnemyChips enemy={enemy} />
-          <h3 className="flex items-center gap-1.5 text-sm font-black"><Sparkles size={15} className="text-amber-300" /> 다음 한 수</h3>
-          <HSlide><HintCards f={forecast} roster={roster} onApply={applyFormation} /></HSlide>
+          <h3 className="flex items-center gap-1.5 text-sm font-black"><Lightbulb size={15} className="text-amber-300" /> 힌트</h3>
+          <HSlide><HintCards f={forecast} onSeek={seek} /></HSlide>
         </section>
       )}
 
@@ -421,25 +447,43 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
       {land && hintOpen && (
         <Modal wide onClose={() => setHintOpen(false)}>
           <div className="mb-2 flex shrink-0 items-center gap-3">
-            <h3 className="font-serif text-base font-black">다음 한 수</h3>
+            <h3 className="font-serif text-base font-black">힌트</h3>
             <WinRate f={forecast} size="sm" />
             <button type="button" onClick={() => setHintOpen(false)} aria-label="닫기" className="ml-auto rounded-lg p-2 text-stone-400"><X size={18} /></button>
           </div>
           {enemy && <EnemyChips enemy={enemy} className="mb-2 shrink-0" />}
-          <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-1.5 overflow-y-auto"><HintCards f={forecast} roster={roster} onApply={applyFormation} /></div>
+          <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-1.5 overflow-y-auto"><HintCards f={forecast} onSeek={seek} /></div>
         </Modal>
       )}
 
       {picker && (
-        <Modal wide onClose={() => setPicker(false)}>
+        <Modal wide onClose={closePicker}>
           <div className="flex min-h-0 flex-1 flex-col">
-          <div className="mb-3 flex items-start justify-between gap-2">
+          <div className={cn('flex items-start justify-between gap-2', land && clue ? 'mb-1.5' : 'mb-3')}>
             <h3 className="font-serif text-lg font-black">
               <span className={UNIT_TINT[target.unit].title}>{target.unit + 1}부대 · {SLOT_FACE[target.slot].name}</span>
-              <span className="mt-0.5 block text-sm font-normal text-stone-400">넣을 장수를 고르세요</span>
+              {clue
+                ? <span className={cn('text-sm text-amber-300', land ? 'ml-2' : 'mt-0.5 block')}>{clue.label}</span>
+                : <span className="mt-0.5 block text-sm font-normal text-stone-400">넣을 장수를 고르세요</span>}
             </h3>
-            <button type="button" onClick={() => setPicker(false)} className="rounded-lg p-1 text-stone-400 hover:bg-stone-800 hover:text-stone-100" aria-label="닫기"><X size={18} /></button>
+            <button type="button" onClick={closePicker} className="rounded-lg p-1 text-stone-400 hover:bg-stone-800 hover:text-stone-100" aria-label="닫기"><X size={18} /></button>
           </div>
+          {clue ? (
+            <div className={cn('grid shrink-0 gap-1', land ? 'mb-1.5 grid-cols-6' : 'mb-3 grid-cols-3')} role="group" aria-label="넣을 자리">
+              {FORM_ROWS.flat().map((slot) => {
+                const id = formation[target.unit]?.[slot];
+                const on = target.slot === slot;
+                return (
+                  <button key={slot} type="button" aria-pressed={on} onClick={() => setTarget({ unit: target.unit, slot })}
+                    className={cn('flex min-h-11 min-w-0 flex-col items-center justify-center rounded-lg border px-1 leading-tight',
+                      on ? 'border-amber-400 bg-amber-400/20' : 'border-stone-700 bg-stone-950/40')}>
+                    <span className="text-[10px] font-bold text-stone-400">{SLOT_FACE[slot].name}</span>
+                    <b className="w-full truncate text-center text-xs">{id ? GENERAL_MAP[id]?.name : '빈 칸'}</b>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
           <div className="mb-3 flex flex-wrap items-center gap-1">
             <NameSearch value={query} onChange={setQuery} placeholder="장수 이름" />
             {(['all', ...FACTIONS] as const).map((f) => (
@@ -449,6 +493,7 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
               </button>
             ))}
           </div>
+          )}
           <div className={cn('min-h-0 flex-1 overflow-y-auto', land ? 'grid grid-cols-2 content-start gap-1.5' : 'space-y-1.5')}>
             {matched.map(({ def, owned: o }) => {
               const st = effectiveStats(def, o.level, o.stars, o.promote ?? 0);
@@ -488,6 +533,14 @@ export function FormationEditor({ enemy, omen, counter, unitGridClass = 'lg:grid
           </div>
         </Modal>
       )}
+
+      {formFor !== null && (() => {
+        const p = unitProfile(formation[formFor], roster, gear);
+        return (
+          <FormationModal value={formation[formFor]?.formationId} members={p?.members} synergy={p?.synergy}
+            onChange={(id) => setUnitFormation(formFor, id)} onClose={() => setFormFor(null)} />
+        );
+      })()}
 
       {info !== null && (
         <Modal onClose={() => setInfo(null)}>

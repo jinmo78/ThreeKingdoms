@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FORMATIONS } from '../data/formations';
 import { GENERAL_MAP, RECRUITABLE } from '../data/generals';
 import type { OwnedGeneral, Unit } from '../types';
 import { SLOTS } from '../types';
@@ -7,7 +8,7 @@ import { campLevel, fieldRoster } from './camp';
 import { useGame } from '../store/gameStore';
 import { freshSave } from '../store/saveData';
 import { conquestFloor, formedUnits, imprintBonus } from './conquest';
-import { findHints, forecast } from './forecast';
+import { findHints, forecast, HINT_LIMIT, POOL_LIMIT } from './forecast';
 import { enemyUnitsToProfiles, playerProfiles, unitProfile } from './profiles';
 
 const rosterAt = (level: number, top = 0, topLevel = level): Record<string, OwnedGeneral> =>
@@ -55,7 +56,7 @@ describe('진형', () => {
   });
 });
 
-describe('다음 한 수', () => {
+describe('힌트', () => {
   const roster = rosterAt(50);
   const formation = autoFormation(roster).map((u) => ({ ...u, formationId: 'basic' }));
   const input = { formation, roster, gear: {}, enemy: enemyUnitsToProfiles(conquestFloor(57).enemies) };
@@ -64,6 +65,7 @@ describe('다음 한 수', () => {
     const now = forecast(input, 100);
     const hints = findHints(input);
     expect(hints.length).toBeGreaterThan(0);
+    expect(hints.length).toBeLessThanOrEqual(HINT_LIMIT);
     for (const h of hints) {
       expect(h.forecast).toEqual(forecast({ ...input, formation: h.formation }, 100));
       expect(h.forecast.win).toBeGreaterThanOrEqual(now.win);
@@ -71,6 +73,30 @@ describe('다음 한 수', () => {
       expect(new Set(ids).size).toBe(ids.length);
       expect(ids.length).toBe(18);
     }
+  });
+
+  it('힌트의 후보 안에 답이 있고, 문구는 장수나 진형 이름을 밝히지 않는다', () => {
+    const names = [...RECRUITABLE.map((g) => g.name), ...FORMATIONS.map((f) => f.name)];
+    let general = 0;
+    for (const floor of [45, 57, 66, 75]) {
+      for (const h of findHints({ ...input, enemy: enemyUnitsToProfiles(conquestFloor(floor).enemies) })) {
+        const label = h.label.replace('반동탁 연합', '');
+        expect(names.filter((n) => label.includes(n))).toEqual([]);
+        const before = formation[h.unit];
+        const after = h.formation[h.unit];
+        if (h.kind === 'form') {
+          expect(h.pool).toEqual([]);
+          continue;
+        }
+        general++;
+        // 상성은 부대 안에서 주장이 바뀌고, 나머지는 새 장수 한 명이 들어온다
+        const id = h.kind === 'matchup' ? after.commander! : SLOTS.map((s) => after[s]!).find((x) => !SLOTS.some((s) => before[s] === x))!;
+        expect(h.pool).toContain(id);
+        expect(h.pool.length).toBeLessThanOrEqual(POOL_LIMIT);
+        if (h.slot) expect(after[h.slot]).toBe(id);
+      }
+    }
+    expect(general).toBeGreaterThan(0);
   });
 
   it('계속 지는 상대에게도 피해를 늘리는 수를 내놓는다', () => {

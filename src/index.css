@@ -1008,11 +1008,11 @@ body {
 @media (min-width: 640px) { .hslide { grid-auto-columns: calc(50% - 0.25rem); } }
 @media (min-width: 1280px) { .hslide { grid-auto-columns: calc(33.333% - 0.35rem); } }
 
-/* 다음 한 수 카드 (Forecast.tsx) */
+/* 힌트 카드 (Forecast.tsx) */
 .hint-card { display: flex; width: 100%; min-height: 64px; align-items: center; gap: 8px; padding: 6px 10px 6px 8px; border: 1px solid rgba(226, 184, 102, 0.55); border-radius: 10px; background: rgba(226, 184, 102, 0.1); text-align: left; }
 .hint-card:hover { border-color: #e2b866; background: rgba(226, 184, 102, 0.2); }
 .hint-card:active { transform: scale(0.98); }
-.hint-form { display: flex; width: 40px; height: 40px; flex-shrink: 0; align-items: center; justify-content: center; border: 1px solid #e2b866; border-radius: 8px; background: #241b15; color: #f0cb74; font: 900 20px/1 var(--font-serif); }
+.hint-kind { display: flex; width: 40px; height: 40px; flex-shrink: 0; align-items: center; justify-content: center; border: 1px solid #e2b866; border-radius: 8px; background: #241b15; color: #f0cb74; font: 900 14px/1 var(--font-serif); }
 .hint-note { display: flex; min-height: 64px; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
 /* PC 아래 줄: 두 탭의 높이를 같게 두어 화면이 흔들리지 않게 한다 */
 .pc-tray { min-height: calc(6rem + 24px); }

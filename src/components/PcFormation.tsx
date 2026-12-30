@@ -1,13 +1,14 @@
 // PC 편성판: 위에 세 부대, 아래에 장수 카드 줄. 카드를 끌어 칸에 놓거나, 칸을 고르고 카드를 눌러 배치한다
-import { Plus, Save, Shield, Sparkles, Trash2, Undo2, Wand2, X } from 'lucide-react';
+import { Lightbulb, Plus, Save, Shield, Trash2, Undo2, Wand2, X } from 'lucide-react';
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { GENERAL_MAP } from '../data/generals';
 import { FACTION, FACTIONS, SLOT_LABEL, TROOP, UNIT_TINT } from '../data/meta';
 import type { FormationId } from '../data/formations';
+import type { Hint } from '../engine/forecast';
 import { unitProfile } from '../engine/profiles';
 import type { UnitProfile } from '../engine/unit';
 import { useGame } from '../store/gameStore';
-import type { Faction, GeneralDef, OwnedGeneral, Slot, Troop, Unit } from '../types';
+import type { Faction, GeneralDef, OwnedGeneral, Slot, Troop } from '../types';
 import { EnemyChips, HintCards, WinRate, type ForecastState } from './Forecast';
 import { FormationPicker } from './FormationPicker';
 import { SynergyList, UnitStats } from './General';
@@ -21,7 +22,7 @@ const DRAG = 'application/x-general';
 
 export function PcFormation({
   lead, counter, enemy, enemyTroops, totalPower, target, setTarget, onDetail, onAuto, autoNote, onPresets, onGear,
-  forecast, onApply, onUndo, field,
+  forecast, clue, setClue, onSeek, onUndo, field,
   listed, filter, setFilter, benchOnly, setBenchOnly, query, setQuery,
 }: {
   lead?: ReactNode; counter?: ReactNode;
@@ -29,7 +30,9 @@ export function PcFormation({
   target: Spot; setTarget: (t: Spot) => void;
   onDetail: (def: GeneralDef, from?: Spot) => void;
   onAuto: () => void; autoNote: boolean; onPresets: () => void; onGear: () => void;
-  forecast: ForecastState; onApply: (units: Unit[]) => void; onUndo?: () => void;
+  forecast: ForecastState; onUndo?: () => void;
+  /** 누른 힌트: 아래 줄에 힌트의 후보만 보인다 */
+  clue: Hint | null; setClue: (h: Hint | null) => void; onSeek: (h: Hint) => void;
   /** 군영 레벨을 반영한 명단 */
   field: Record<string, OwnedGeneral>;
   listed: { def: GeneralDef; owned: OwnedGeneral }[];
@@ -133,17 +136,22 @@ export function PcFormation({
       <section className="pc-panel shrink-0">
         <div className="flex items-center gap-2 px-3 pt-2.5">
           <div className="flex gap-1">
-            {enemy && <button type="button" className="pc-chip inline-flex items-center gap-1.5" data-on={tab === 'hint'} onClick={() => setTab('hint')}><Sparkles size={15} /> 다음 한 수</button>}
+            {enemy && <button type="button" className="pc-chip inline-flex items-center gap-1.5" data-on={tab === 'hint'} onClick={() => { setTab('hint'); setClue(null); }}><Lightbulb size={15} /> 힌트</button>}
             {([[true, '대기'], [false, '전체']] as const).map(([v, label]) => (
-              <button key={label} type="button" className="pc-chip" data-on={tab === 'bench' && benchOnly === v} onClick={() => { setTab('bench'); setBenchOnly(v); }}>{label}</button>
+              <button key={label} type="button" className="pc-chip" data-on={tab === 'bench' && !clue && benchOnly === v} onClick={() => { setTab('bench'); setBenchOnly(v); setClue(null); }}>{label}</button>
             ))}
           </div>
-          {tab === 'bench' && <div className="flex gap-1">
+          {tab === 'bench' && clue && (
+            <button type="button" className="pc-chip inline-flex min-w-0 items-center gap-1.5" data-on onClick={() => { setTab('hint'); setClue(null); }} title="힌트로 돌아가기">
+              <span className="truncate">{clue.unit + 1}부대 · {clue.label}</span><X size={14} className="shrink-0" />
+            </button>
+          )}
+          {tab === 'bench' && !clue && <div className="flex gap-1">
             {(['all', ...FACTIONS] as const).map((f) => (
               <button key={f} type="button" className="pc-chip" data-on={filter === f} onClick={() => setFilter(f)}>{f === 'all' ? '모든 세력' : FACTION[f].label}</button>
             ))}
           </div>}
-          {tab === 'bench' && <div className="w-36 min-w-0 shrink"><NameSearch value={query} onChange={setQuery} placeholder="장수 이름" /></div>}
+          {tab === 'bench' && !clue && <div className="w-36 min-w-0 shrink"><NameSearch value={query} onChange={setQuery} placeholder="장수 이름" /></div>}
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
             {autoNote && <span className="animate-slide-in text-sm font-bold text-amber-200">재편성</span>}
             <Btn size="sm" variant="gold" onClick={onAuto}><Wand2 size={15} /> 자동 편성</Btn>
@@ -156,7 +164,7 @@ export function PcFormation({
         {/* 마우스 휠로도 옆으로 넘긴다 */}
         <div ref={tray} onWheel={(e) => { if (tray.current && !e.deltaX) tray.current.scrollLeft += e.deltaY; }}
           className="pc-tray flex items-center gap-2 overflow-x-auto px-3 py-2.5">
-          {tab === 'hint' && <HintCards f={forecast} roster={roster} onApply={onApply} />}
+          {tab === 'hint' && <HintCards f={forecast} onSeek={(h) => { onSeek(h); if (h.kind !== 'form') setTab('bench'); }} />}
           {tab === 'bench' && listed.map(({ def, owned }) => (
             <div key={def.id} className="pc-tray-card shrink-0">
               <PcCard def={def} owned={owned} raised={field[def.id] !== roster[def.id]} onDragStart={drag(def.id)} onClick={() => onDetail(def)} />

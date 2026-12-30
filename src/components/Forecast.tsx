@@ -1,12 +1,9 @@
-// 예상 승률 · 적 부대 요약 · 다음 한 수 (편성 화면 공용). 계산은 forecast.worker.ts
-import { ArrowRight, Swords } from 'lucide-react';
+// 예상 승률 · 적 부대 요약 · 힌트 (편성 화면 공용). 계산은 forecast.worker.ts
+import { ChevronRight, Swords } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { GENERAL_MAP } from '../data/generals';
-import { SLOT_LABEL, TROOP, UNIT_TINT } from '../data/meta';
+import { TROOP, UNIT_TINT } from '../data/meta';
 import type { Forecast, ForecastInput, Hint } from '../engine/forecast';
-import { shownRarity, type UnitProfile } from '../engine/unit';
-import type { OwnedGeneral, Unit } from '../types';
-import { GeneralToken } from './General';
+import type { UnitProfile } from '../engine/unit';
 import { cn } from './ui';
 
 const pct = (n: number) => Math.round(n * 100);
@@ -108,38 +105,25 @@ export function EnemyChips({ enemy, className }: { enemy: UnitProfile[]; classNa
   );
 }
 
-function HintCard({ hint, now, roster, onApply }: { hint: Hint; now: Forecast; roster: Record<string, OwnedGeneral>; onApply: () => void }) {
-  const incoming = hint.inId ? GENERAL_MAP[hint.inId] : null;
-  const outgoing = hint.outId ? GENERAL_MAP[hint.outId] : null;
-  const diff = pct(hint.forecast.win) - pct(now.win);
-  const left = pct(hint.forecast.left) - pct(now.left);
-  const gain = diff > 0 ? `▲${diff}` : left > 0 ? `병력 ▲${left}` : `피해 ▲${Math.max(1, pct(hint.forecast.dealt) - pct(now.dealt))}`;
-  return (
-    <button type="button" className="hint-card" onClick={onApply}>
-      {incoming
-        ? <GeneralToken def={incoming} rarity={shownRarity(incoming.rarity, roster[incoming.id]?.promote)} size="sm" />
-        : <span className="hint-form" aria-hidden>陣</span>}
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1 text-[11px] font-bold">
-          <span className={cn('shrink-0 rounded px-1.5 py-px text-[10px]', UNIT_TINT[hint.unit].chip)}>{hint.unit + 1}부대{hint.slot ? ` ${SLOT_LABEL[hint.slot].label}` : ''}</span>
-          {incoming
-            ? <span className="flex min-w-0 items-center gap-0.5 truncate">{outgoing && <><span className="text-stone-400">{outgoing.name}</span><ArrowRight size={11} className="shrink-0" /></>}<b className="truncate">{incoming.name}</b></span>
-            : <b>진형</b>}
-        </span>
-        <span className="mt-0.5 line-clamp-2 text-xs font-black leading-tight text-amber-300">{hint.label}</span>
-      </span>
-      <span className="shrink-0 text-right">
-        <b className={cn('tabular block text-lg font-black leading-none', tone(hint.forecast.win))}>{pct(hint.forecast.win)}%</b>
-        <span className="tabular text-[11px] font-bold text-emerald-300">{gain}</span>
-      </span>
-    </button>
-  );
-}
+const KIND: Record<Hint['kind'], string> = { bond: '인연', faction: '세력', troop: '병과', sage: '참모', form: '진형', matchup: '상성' };
+const GAIN = { 1: '작음', 2: '보통', 3: '큼' } as const;
 
-/** 누르면 바로 바뀌는 다음 한 수 카드들. 감싸는 틀(줄·격자)은 부르는 쪽이 정한다 */
-export function HintCards({ f, roster, onApply }: { f: ForecastState; roster: Record<string, OwnedGeneral>; onApply: (units: Unit[]) => void }) {
-  if (f.phase === 'idle' || !f.now) return <p className="hint-note">{f.phase === 'win' ? '승률 계산 중' : '주장 배치 후 추천'}</p>;
-  if (f.phase !== 'done') return <p className="hint-note"><Swords size={15} className="animate-pulse" /> 다음 한 수 찾는 중</p>;
+/** 방향만 알려 주는 힌트 카드들. 누르면 살펴볼 장수나 진형을 연다. 감싸는 틀(줄·격자)은 부르는 쪽이 정한다 */
+export function HintCards({ f, onSeek }: { f: ForecastState; onSeek: (hint: Hint) => void }) {
+  if (f.phase === 'idle' || !f.now) return <p className="hint-note">{f.phase === 'win' ? '승률 계산 중' : '주장 배치 후 힌트'}</p>;
+  if (f.phase !== 'done') return <p className="hint-note"><Swords size={15} className="animate-pulse" /> 힌트 찾는 중</p>;
   if (!f.hints.length) return <p className="hint-note">{f.now.win >= 0.95 ? '이 적에게는 지금 조합이 최선' : '한 명 교체로는 최선 · 상성 추천이나 새 조합'}</p>;
-  return <>{f.hints.map((h) => <HintCard key={h.key + h.inId} hint={h} now={f.now!} roster={roster} onApply={() => onApply(h.formation)} />)}</>;
+  return <>{f.hints.map((h) => (
+    <button key={h.key} type="button" className="hint-card" onClick={() => onSeek(h)}>
+      <span className="hint-kind" aria-hidden>{KIND[h.kind]}</span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5 text-[11px] font-bold">
+          <span className={cn('shrink-0 rounded px-1.5 py-px text-[10px]', UNIT_TINT[h.unit].chip)}>{h.unit + 1}부대</span>
+          <span>효과 <b className={cn('font-black', h.gain === 3 ? 'text-emerald-300' : 'text-amber-300')}>{GAIN[h.gain]}</b></span>
+        </span>
+        <span className="mt-0.5 line-clamp-2 text-sm font-black leading-tight">{h.label}</span>
+      </span>
+      <ChevronRight size={16} className="shrink-0 opacity-70" />
+    </button>
+  ))}</>;
 }
